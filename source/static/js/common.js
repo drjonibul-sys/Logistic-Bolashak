@@ -281,7 +281,7 @@ function meterHtml(frac, lowIsBad) {
 
 /* Горная масса проходки в откатке гор. −480: таблица баланса (используется на страницах «Проходка», «Общий расчёт», «Электровозы»). */
 function flowHtml(f, P, mode) {
-  const rockWarn = f.rock_off ? `<div class="banner warn">Породная смена выключена: порода проходки (≈${fmt(f.W_all, 0)} т за смену, ${fmt(f.trains_all, 1)} породных составов) в откатке −480 не учитывается, ёмкость откатки и остаток на руду завышены. <a href="locos.html#rock">Включить породную смену</a></div>` : '';
+  const rockWarn = f.ordinary ? `<div class="banner">Обычная смена: порода не грузится (грузится только в породные смены), в балансе только руда. Потребность проходки ≈${fmt(f.W_all, 0)} т за смену накапливается и откатывается в породную смену. <a href="locos.html#rock">Тип смены</a></div>` : f.rock_off ? `<div class="banner warn">Породная смена выключена: порода проходки (≈${fmt(f.W_all, 0)} т за смену, ${fmt(f.trains_all, 1)} породных составов) в откатке −480 не учитывается, ёмкость откатки и остаток на руду завышены. <a href="locos.html#rock">Включить породную смену</a></div>` : '';
   const row = (a, b, c) => `<tr><td class="l">${a}</td><td>${b}</td><td class="l note">${c}</td></tr>`;
   let h = rockWarn + '<div class="scroll"><table><thead><tr><th class="l">Величина</th><th>Значение</th><th class="l">Формула и подстановка</th></tr></thead><tbody>' +
     (f.arms ? row('Горизонт проходки', esc(f.arms.name || '—'), `плечо ПДМ ${fmt(f.arms.pdm_L, 0)} м; плечи откатки: ${f.arms.haul.length} уч., всего ${fmt(f.haul_L, 0)} м (${f.arms.mode === 'auto' ? 'по чертежам' : 'введено вручную'})`) : '') +

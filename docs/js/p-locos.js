@@ -150,6 +150,7 @@ function renderRock() {
   if (!RK.st) return;
   const st = RK.st, P = RK.P;
   $('#rockOn').checked = st.on;
+  $('#rockKind').value = st.kind || 'rock';
   const tags = (() => { try { return window.LG_EQUIP.load(P.n_loco).filter(u => u.type === 'loco'); } catch (e) { return []; } })();
   const locoName = i => 'Электровоз ' + (i + 1) + (tags[i] && tags[i].tag ? ' (хоз. № ' + tags[i].tag + ')' : '') + (FL.roles[i] ? ', роль: ' + ROLE_LABEL[FL.roles[i]] : '');
   if (!st.on) {
@@ -203,6 +204,10 @@ async function initRock() {
   $('#rockOn').addEventListener('change', () => {
     RK.st.on = $('#rockOn').checked; window.LG_ROCK.save(RK.st);
     document.querySelectorAll('.banner.warn').forEach(b => { if (/Породная смена выключена/.test(b.textContent) && !b.closest('#rockCard') && !b.closest('#flowCard')) b.remove(); });
+    showArms().then(() => renderRock());
+  });
+  $('#rockKind').addEventListener('change', () => {
+    RK.st.kind = $('#rockKind').value; window.LG_ROCK.save(RK.st);
     showArms().then(() => renderRock());
   });
   renderRock();

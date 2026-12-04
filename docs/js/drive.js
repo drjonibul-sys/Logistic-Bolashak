@@ -382,19 +382,22 @@
 
   /* Породная смена включена? (ключ lg.rock; по умолчанию включена, как до версии 0.19) */
   function rockOn() { try { const o = JSON.parse(localStorage.getItem('lg.rock')); return !(o && o.on === false); } catch (e) { return true; } }
+  /* Тип смены: ordinary — обычная смена, порода не грузится (грузится только в породные смены); rock — породная смена. */
+  function rockOrdinary() { try { const o = JSON.parse(localStorage.getItem('lg.rock')); return !!(o && o.kind === 'ordinary'); } catch (e) { return false; } }
 
   function flows(P, a, Tss, sch, arms) {
     const shiftT = (P.T_sm - P.t_to_start - P.t_to_end) * P.ktg_sg;
     const cps = (a.m > 0 ? 1 / a.m : shiftT / Tss) * P.d_n_face;  // заходок за смену по всем забоям: одна заходка на m смен цикла
     const Mc = a.M != null ? a.M : massPerCycle(P, a.l_zab);
     const Mshift = cps * Mc;                                     // т/смену, всего с проходки
-    const rockOff = !rockOn();                                   // породная смена выключена: порода в откатке −480 не учитывается
+    const ordinary = rockOrdinary();                             // обычная смена: порода не грузится по определению
+    const rockOff = !rockOn() || ordinary;                                   // породная смена выключена: порода в откатке −480 не учитывается
     const W_all = Mshift * P.d_share;                            // т/смену, которые дала бы проходка
     const W = rockOff ? 0 : W_all;                               // т/смену в откатку −480
     const mVg = P.d_V_vg * P.d_k_vg * P.d_gamma / P.d_kr;        // т в одном ВГ
     const wagons = W / mVg;
     const trains = wagons / P.d_n_vg;
-    const out = { shiftT, cps, Mc, Mshift, W, mVg, wagons, trains, route: P.d_route, rock_off: rockOff, W_all, wagons_all: W_all / mVg, trains_all: W_all / mVg / P.d_n_vg };
+    const out = { shiftT, cps, Mc, Mshift, W, mVg, wagons, trains, route: P.d_route, rock_off: rockOff, ordinary, W_all, wagons_all: W_all / mVg, trains_all: W_all / mVg / P.d_n_vg };
     if (arms) {
       out.arms = arms; out.haul_L = armsHaulL(arms);
       if (P.d_route === 1 && out.haul_L > 0) {                 // породу на −402 возят самосвалами: рейс по плечу откатки
@@ -443,6 +446,6 @@
   const hm = s => { const t = Math.round(s / 60); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
   const hmMin = m => hm(m * 60);
 
-  return { rockOn, OPS, ORDER, RES, GROUPS, SUP, PRESETS, FIELDS, QTY, C5Q, emptyPass, getPreset, resolve, geometry, norm, fu, formulas, allocate, buildPlan, auto, manual, manualFromPlan,
+  return { rockOn, rockOrdinary, OPS, ORDER, RES, GROUPS, SUP, PRESETS, FIELDS, QTY, C5Q, emptyPass, getPreset, resolve, geometry, norm, fu, formulas, allocate, buildPlan, auto, manual, manualFromPlan,
     summarize, armSensitivity, materials, massPerCycle, flows, current, armsStored, armsHaulL, ARMS_KEY, PASS_KEY, MAN_KEY, MODE_KEY, clock, hm, hmMin, MIN, H };
 }));

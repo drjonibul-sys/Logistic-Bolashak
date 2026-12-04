@@ -728,3 +728,28 @@ test('породная смена: выключение обнуляет пор�
   assert.equal(RK.clean({ on: false, rows: [{ loco: -1, n: 99 }] }).rows[0].loco, null);
   assert.equal(RK.clean(null).on, true);
 });
+
+test('карманы: ёмкость по данным шахты 04.12.2026 и тип смены', () => {
+  const PK = require(path.join(__dirname, '..', 'static', 'js', 'pockets.js'));
+  const st = PK.defaults();
+  const c = PK.calc(st, { ore: 10, rock: 7.6 }, { c16: 100, c15: 80, c14: 80 }, 200);
+  const r16 = c.rows.find(r => r.p.id === 'c16'), r15 = c.rows.find(r => r.p.id === 'c15');
+  near(r16.V_geom, 30 * 16, 1e-9, 'V геом С-16');
+  near(r16.M, 30 * 16 * 0.75 * 3.7 / 1.6, 1e-9, 'вместимость руды С-16');
+  near(r15.M, 30 * 11 * 0.75 * 2.7 / 1.6, 1e-9, 'вместимость породы С-15');
+  near(c.M_rock, c.rows.filter(r => r.p.kind === 'rock').reduce((s, r) => s + r.M, 0), 1e-9);
+  near(c.t_c1, 1000 / 200 * 60, 1e-9, 'заполнение С-1');
+  near(r16.t_fill, r16.M / 100 * 60, 1e-9, 'заполнение С-16');
+  assert.equal(PK.clean({ c1_t: -5, list: [{ id: 'c16', kind: 'x', h: 0, S: 9999 }] }).list[0].S, 200);
+  assert.equal(PK.clean(null).c1_t, 1000);
+  // обычная смена: порода в откатке не учитывается и не считается ошибкой
+  const DR = require(path.join(__dirname, '..', 'static', 'js', 'drive.js'));
+  const RK = require(path.join(__dirname, '..', 'static', 'js', 'rock.js'));
+  assert.equal(RK.clean({ kind: 'ordinary' }).kind, 'ordinary'); assert.equal(RK.clean({ kind: 'zzz' }).kind, 'rock');
+  const store = {}; global.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  store['lg.rock'] = JSON.stringify({ on: true, kind: 'ordinary', rows: [] });
+  const a = DR.auto(D, DR.emptyPass(), 350), S = DR.summarize(a, 86400, D);
+  const f = DR.flows(D, a, S.T_ss, null, null);
+  delete global.localStorage;
+  assert.equal(f.ordinary, true); assert.equal(f.W, 0); assert.ok(f.W_all >= 0);
+});

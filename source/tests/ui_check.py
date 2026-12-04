@@ -138,6 +138,15 @@ try:
         pg.wait_for_selector('#trkBox .tiles')
         check('самосвалы: плитки и разделы', pg.locator('#trkBox > .tiles .tile').count() == 5 and pg.locator('#trkBox section').count() >= 7 and 'Породная смена' in pg.inner_text('#trkBox'))
 
+        check('карманы: раздел 3а с С-1 = 1000 т и С-16 = 833 т', '1000т' in ''.join(pg.inner_text('#pocketCard').split()) and '833' in pg.inner_text('#pocketCard'), pg.inner_text('#pocketCard')[:200])
+        pg.fill('#pocketCard input[data-pk="c16"][data-f="S"]', '40')
+        pg.dispatch_event('#pocketCard input[data-pk="c16"][data-f="S"]', 'change')
+        pg.wait_for_function("() => document.querySelector('#pocketCard').innerText.replace(/\\s/g, '').indexOf('1110') >= 0", timeout=10000)
+        check('карманы: правка сечения пересчитывает ёмкость (S = 40 → 1110 т)', True)
+        pg.click('#pkReset')
+        pg.wait_for_function("() => document.querySelector('#pocketCard').innerText.indexOf('833') >= 0", timeout=10000)
+        check('породная смена: остаток на руду в разделе 7', 'Остаток породной смены на руду' in pg.inner_text('#trkBox'))
+
         # --- породная смена: выключение, предупреждение, ручное назначение
         go('/locos.html')
         pg.wait_for_selector('#rockCard #rockAdd')

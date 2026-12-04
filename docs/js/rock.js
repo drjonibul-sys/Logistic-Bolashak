@@ -8,10 +8,11 @@
   else root.LG_ROCK = factory();
 }(typeof self !== 'undefined' ? self : this, function () {
   const KEY = 'lg.rock';
-  function empty() { return { on: true, rows: [] }; }
+  function empty() { return { on: true, kind: 'rock', rows: [] }; }
   function clean(o) {
     const s = o && typeof o === 'object' ? o : empty();
     s.on = s.on !== false;
+    s.kind = s.kind === 'ordinary' ? 'ordinary' : 'rock';   // rock — породная смена, ordinary — обычная смена без породы (ответ шахты 04.12.2026)
     s.rows = (Array.isArray(s.rows) ? s.rows : []).filter(r => r && typeof r === 'object').map((r, i) => ({
       id: r.id || ('r' + i), loco: Number.isInteger(r.loco) && r.loco >= 0 ? r.loco : null, from: String(r.from || ''), to: String(r.to || ''),
       n: Math.max(1, Math.min(30, Math.round(+r.n || 0) || 9)) }));
