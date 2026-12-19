@@ -51,6 +51,10 @@
   /* ---------- кинематика (sim/kinematics.py) ---------- */
   const K = {
     speedMs: (vKmh, kv) => vKmh * kv / 3.6,
+    speedsMs(p) {
+      const kg = p.k_v_g || p.k_v, ke = p.k_v_p || p.k_v;
+      return [K.speedMs(p.v_kmh, kg), K.speedMs(p.v_kmh, ke)];
+    },
     accelLoss: (v, a) => v / (2 * a),
     brakeLoss: (v, b) => v / (2 * b),
     stopLoss: (v, a, b) => v / (2 * a) + v / (2 * b),
@@ -58,8 +62,9 @@
     brakePath: (v, b) => v * v / (2 * b),
     trainLength: (lLoco, n, lWag) => lLoco + n * lWag,
     loopCapacity: (lRazm, lTrain, lReserve) => Math.floor(lRazm / (lTrain + lReserve)),
-    wagonLoadTime: p => (p.n_kov || 1) * p.t_pdm,   // один ковш — одна вагонетка: n_ков · t_ПДМ
-    loadingTrainTime: p => p.t_post + p.n_wagons * (p.t_podacha + K.wagonLoadTime(p)),
+    wagonLoadTime: p => (p.t_wag_atu > 0 ? Math.max(p.t_wag_atu - p.t_podacha, 1) : (p.n_kov || 1) * p.t_pdm),   // норма АТУ или один ковш на вагонетку
+    postTime: p => (p.t_wag_atu > 0 ? 0 : p.t_post),
+    loadingTrainTime: p => K.postTime(p) + p.n_wagons * (p.t_podacha + K.wagonLoadTime(p)),
     /* длины гружёного и порожнего пути и общего участка; нулевые параметры означают L_path / весь путь */
     lanes(p) {
       const lg = p.L_gruz > 0 ? p.L_gruz : p.L_path, le = p.L_por > 0 ? p.L_por : p.L_path;
@@ -67,9 +72,9 @@
       return [lg, le, s > 0 ? Math.min(s, lg, le) : 0];
     },
     cycleAnalytic(p) {
-      const v = K.speedMs(p.v_kmh, p.k_v);
+      const vv = K.speedsMs(p), vg = vv[0], ve = vv[1];
       const ln = K.lanes(p);
-      return K.loadingTrainTime(p) + p.t_unload + (ln[0] + ln[1]) / v + 2 * K.stopLoss(v, p.a, p.b);
+      return K.loadingTrainTime(p) + p.t_unload + ln[0] / vg + ln[1] / ve + K.stopLoss(vg, p.a, p.b) + K.stopLoss(ve, p.a, p.b);
     },
     /* распределение электровозов по ролям: GSC, резерв, ремонт, уборка породы; остальные — SLC */
     fleet(p) {
@@ -110,9 +115,9 @@
       return [ea, eb, lt];
     },
     cycleAnalyticGsc(p) {
-      const v = K.speedMs(p.v_kmh, p.k_v);
+      const vv = K.speedsMs(p), vg = vv[0], ve = vv[1];
       const ln = K.lanesGsc(p);
-      return K.gscSpotTime(p) + K.gscLoadTime(p) + p.t_unload + (ln[0] + ln[1]) / v + 2 * K.stopLoss(v, p.a, p.b);
+      return K.gscSpotTime(p) + K.gscLoadTime(p) + p.t_unload + ln[0] / vg + ln[1] / ve + K.stopLoss(vg, p.a, p.b) + K.stopLoss(ve, p.a, p.b);
     },
   };
 
@@ -288,7 +293,8 @@
     constructor(P, windows, horizon) {
       this.P = P; this.windows = windows; this.horizon = horizon;
       this.t = 0; this.q = new Heap(); this.seq = 0;
-      this.v = K.speedMs(P.v_kmh, P.k_v);
+      const vv = K.speedsMs(P);
+      this.vG = vv[0]; this.vE = vv[1]; this.v = this.vG;
       this.nb = Math.trunc(P.n_blocks);
       this.Lb = P.L_path / this.nb;
       const ln = K.lanes(P), Lg = ln[0], Le = ln[1], S = ln[2];
@@ -300,8 +306,9 @@
       const lp4 = laneParts(P, this.nb), pg = lp4[0], pe = lp4[1];
       this.Lp = K.trainLength(P.L_loco, Math.trunc(P.n_wagons), P.L_wag);
       this.capLoop = K.loopCapacity(P.L_razm, this.Lp, P.L_zap);
-      this.lossA = K.accelLoss(this.v, P.a);
-      this.lossB = K.brakeLoss(this.v, P.b);
+      this.laG = K.accelLoss(this.vG, P.a); this.laE = K.accelLoss(this.vE, P.a);
+      this.lbG = K.brakeLoss(this.vG, P.b); this.lbE = K.brakeLoss(this.vE, P.b);
+      this.lossA = this.laG; this.lossB = this.lbG;
       const specs = [[Lg, Le, pg, pe]];
       if (dual) {
         const l2 = K.lanesGsc(P);
@@ -331,7 +338,7 @@
       this.laneG = lanes[0][0]; this.laneE = lanes[0][1];
       const nPosts = K.slcPosts(P);
       const nPostsG = dual ? Math.trunc(P.n_posts_gsc) : 0;
-      this.sys = [new Sys(0, 'SLC', lanes[0][0], lanes[0][1], 0, nPosts, P.t_post)];
+      this.sys = [new Sys(0, 'SLC', lanes[0][0], lanes[0][1], 0, nPosts, K.postTime(P))];
       if (dual) this.sys.push(new Sys(1, 'GSC', lanes[1][0], lanes[1][1], nPosts, nPosts + nPostsG, K.gscSpotTime(P)));
       const totalPosts = nPosts + nPostsG;
       this.posts = new Array(totalPosts).fill(null);
@@ -403,7 +410,7 @@
       if (this.za !== null && l.sys === 0 && l.holding !== this.za) {
         // пост С-20 стоит на однопутном участке: состав входит на него, как на блок-участок, и ждёт, пока участок свободен
         this.setState(l, 'ожидание блок-участка');
-        l.dir = -1; l.node = 1; l.pending = this.lossA;
+        l.dir = -1; l.node = 1; l.pending = this.la(l);
         this.requestBlock(l, 0, 1);
         return;
       }
@@ -473,6 +480,10 @@
       if (l.wagon < Math.trunc(this.P.n_wagons)) this.spotWagon(l);
       else this.finishLoading(l);
     }
+    vl(l) { return l.loaded ? this.vG : this.vE; }
+    la(l) { return l.loaded ? this.laG : this.laE; }
+    lb(l) { return l.loaded ? this.lbG : this.lbE; }
+
     finishLoading(l) {
       l.loaded = true;
       l.cargo = Math.trunc(this.P.n_wagons) * this.P.m_wag;
@@ -483,7 +494,7 @@
       l.post = null;
       this.assignPosts(this.sys[l.sys]);
       l.dir = 1;
-      l.pending = this.lossA;
+      l.pending = this.la(l);
       this.requestBlock(l, 0, 0);
     }
 
@@ -498,14 +509,14 @@
       } else if (ln.parked[node] < this.capLoop) {
         ln.parked[node] += 1;
         l.parkedAt = node;
-        l.pending = this.lossA + this.lossB;
+        l.pending = this.la(l) + this.lb(l);
         this.setState(l, 'стоянка на разминовке');
         if (l.holding !== null) {
-          this.at(this.t + this.Lp / this.v, this.releaseBlock, [l.holding, l]);
+          this.at(this.t + this.Lp / this.vl(l), this.releaseBlock, [l.holding, l]);
           l.holding = null;
         }
       } else {
-        l.pending = this.lossA + this.lossB;
+        l.pending = this.la(l) + this.lb(l);
         this.setState(l, 'ожидание в выработке');
       }
     }
@@ -521,8 +532,8 @@
       const d = l.dir;
       const dest = d === 1 ? j + 1 : j;
       const endDest = d === 1 ? dest === ln.m : dest === 0;
-      const tArr = t + pend + ln.len[j] / this.v + (endDest ? this.lossB : 0);
-      if (l.holding !== null && l.holding !== B) this.at(t + pend + this.Lp / this.v, this.releaseBlock, [l.holding, l]);
+      const tArr = t + pend + ln.len[j] / this.vl(l) + (endDest ? this.lb(l) : 0);
+      if (l.holding !== null && l.holding !== B) this.at(t + pend + this.Lp / this.vl(l), this.releaseBlock, [l.holding, l]);
       l.holding = B;
       this.setState(l, l.loaded ? 'ход гружёный' : 'ход порожний');
       l.destX = ln.eq[dest];
@@ -537,7 +548,7 @@
         if (this.za !== null && d === -1 && l.sys === 0 && l.holding === this.za && this.inWindow(this.t)) {
           // пост С-20 внутри однопутного участка: состав держит его до отправления гружёным
         } else {
-          this.at(this.t + this.Lp / this.v, this.releaseBlock, [l.holding, l]);
+          this.at(this.t + this.Lp / this.vl(l), this.releaseBlock, [l.holding, l]);
           l.holding = null;
         }
         if (d === 1) this.wantKdrv(l); else this.wantPost(l);
@@ -597,7 +608,7 @@
       this.grantKdrv(k);
       l.dir = -1;
       l.node = sy.laneE.m;
-      l.pending = this.lossA;
+      l.pending = this.la(l);
       this.requestBlock(l, sy.laneE.m - 1, sy.laneE.m);
     }
 
@@ -718,7 +729,7 @@
     return {
       kind, params: P,
       derived: {
-        v_ms: eng.v, v_kmh: eng.v * 3.6, L_block: eng.Lb, L_train: eng.Lp, cap_loop: eng.capLoop,
+        v_ms: eng.vG, v_kmh: eng.vG * 3.6, v_g_ms: eng.vG, v_p_ms: eng.vE, v_p_kmh: eng.vE * 3.6, k_v_g: P.k_v_g || P.k_v, k_v_p: P.k_v_p || P.k_v, L_block: eng.Lb, L_train: eng.Lp, cap_loop: eng.capLoop,
         loss_accel: eng.lossA, loss_brake: eng.lossB, t_load_train: K.loadingTrainTime(P), cycle_analytic: cycAn,
         windows: wins.map(w => [w[0], w[1]]), horizon: hz, t_eff_sum: tSum, n_shifts: nShifts, plan_total: planTotal,
         fleet: eng.fleet, plan_slc: pl[0] * nShifts, plan_gsc: pl[1] * nShifts,
@@ -801,7 +812,8 @@
 
   /* Схема без прогона: геометрия, кинематика, пропускная способность звеньев (sim/engine.py: scheme). */
   function scheme(P) {
-    const v = K.speedMs(P.v_kmh, P.k_v);
+    const vv = K.speedsMs(P), vg = vv[0], ve = vv[1];
+    const v = 2 * vg * ve / (vg + ve);   // гармоническая средняя скорость цикла
     const nb = Math.trunc(P.n_blocks);
     const Lb = P.L_path / nb;
     const ln = K.lanes(P), Lg = ln[0], Le = ln[1], S = ln[2];
@@ -867,7 +879,7 @@
       }
       if (zn) {
         // состав SLC держит участок от входа до выхода с поста; проезды GSC (приоритет гружёных) уменьшают время участка
-        const tZaS = 2 * la + lb + (zn[0] + zn[1] + Lp) / v + tLoad;
+        const tZaS = 2 * la + lb + zn[0] / ve + zn[1] / vg + Lp / v + tLoad;
         const shareG = tEff > 0 ? Math.min(gscPack.trains_ref * tZaG / tEff, 1) : 0;
         links.push({ key: 'zone', name: 'Однопутный участок у С-20 (пост АТУ и проезд GSC)', rate: (1 - shareG) * 3600 / tZaS,
           formula: '(1 − N_GSC · t_зан,GSC / T_эф) · 3600 / t_зан,SLC,  t_зан,SLC = 2a + b + (L_уч,п + L_уч,гр + L_п)/v + t_погр.сост' });
@@ -877,7 +889,7 @@
     }
     if (zn && !dual) {
       // без GSC участок занимает только состав SLC от входа до выхода с поста
-      const tZaS = 2 * la + lb + (zn[0] + zn[1] + Lp) / v + tLoad;
+      const tZaS = 2 * la + lb + zn[0] / ve + zn[1] / vg + Lp / v + tLoad;
       links.push({ key: 'zone', name: 'Однопутный участок у С-20 (пост АТУ)', rate: 3600 / tZaS, formula: '3600 / t_зан,SLC,  t_зан,SLC = 2a + b + (L_уч,п + L_уч,гр + L_п)/v + t_погр.сост' });
       zone = { t_slc: tZaS, t_gsc: 0, share_gsc: 0, L: zn[2], L_e: zn[0], L_g: zn[1], x_gsc: zn[3] };
     }
@@ -899,11 +911,11 @@
         chord_m: Math.hypot(10036 - 8156, 33512 - 33295),
       },
       kinematics: {
-        v_ms: v, v_kmh: v * 3.6, loss_accel: la, loss_brake: lb, loss_stop: la + lb,
+        v_ms: vg, v_kmh: vg * 3.6, v_p_ms: ve, v_p_kmh: ve * 3.6, v_cycle_ms: v, loss_accel: la, loss_brake: lb, loss_stop: la + lb,
         s_accel: K.accelPath(v, P.a), s_brake: K.brakePath(v, P.b), t_occ_block: tOcc,
       },
       times: {
-        t_load_train: tLoad, t_unload: P.t_unload, t_run_one_way: (Lg + Le) / 2 / v + la + lb,
+        t_load_train: tLoad, t_unload: P.t_unload, t_run_one_way: (Lg / vg + Le / ve) / 2 + la + lb,
         cycle_analytic: cyc, t_eff_shift: tEff, m_train: mTrain,
       },
       capacity: {

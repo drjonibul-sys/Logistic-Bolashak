@@ -22,9 +22,9 @@
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* без сохранения */ } }
   /* L — длина пути, м (хорда · k_изв, считает страница по узлам плана). */
   function trip(P, L, n) {
-    const v = P.v_kmh * P.k_v / 3.6;
+    const vg = P.v_kmh * (P.k_v_g || P.k_v) / 3.6, ve = P.v_kmh * (P.k_v_p || P.k_v) / 3.6;
     const t_load = P.t_post + n * (P.t_podacha + P.n_kov * P.t_pdm);
-    const t_move = L > 0 && v > 0 ? 2 * L / v : 0;
+    const t_move = L > 0 && vg > 0 && ve > 0 ? L / vg + L / ve : 0;
     const t = t_load + t_move + P.t_unload;
     const Teff = (P.T_sm - P.t_to_start - P.t_to_end) * P.ktg_sg;
     const trips = t > 0 ? Math.floor(Teff / t + 1e-9) : 0;

@@ -6,11 +6,13 @@ const assert = require('node:assert/strict');
 const path = require('path');
 const LG = require(path.join(__dirname, '..', 'static', 'js', 'engine.js'));
 
-const D = LG.defaults();
+const D0 = LG.defaults();                                        // новые умолчания (калибровка 18.12.2026)
+const LEG = { k_v_g: 0, k_v_p: 0, t_wag_atu: 0, n_wagons: 9 };    // база до калибровки: общий k_v 0,7, 9 вагонов
+const D = Object.assign({}, D0, LEG);
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} != ${b}`);
 
-test('справочник: 228 параметр, значения проходят проверку', () => {
-  assert.equal(Object.keys(D).length, 228);
+test('справочник: 231 параметр, значения проходят проверку', () => {
+  assert.equal(Object.keys(D).length, 231);
   const v = LG.validate(D);
   assert.deepEqual(v.errors, []);
   assert.deepEqual(v.clean, D);
@@ -752,4 +754,22 @@ test('карманы: ёмкость по данным шахты 04.12.2026 и 
   const f = DR.flows(D, a, S.T_ss, null, null);
   delete global.localStorage;
   assert.equal(f.ordinary, true); assert.equal(f.W, 0); assert.ok(f.W_all >= 0);
+});
+
+test('калибровка 18.12.2026: k_v_г 0,46, k_v_п 0,63, 8 вагонов, норма АТУ 2,65 мин на вагон и 21,2 мин на состав', () => {
+  assert.equal(D0.k_v_g, 0.46); assert.equal(D0.k_v_p, 0.63); assert.equal(D0.n_wagons, 8); assert.equal(D0.t_wag_atu, 159);
+  const sc = LG.scheme(D0);
+  near(sc.kinematics.v_kmh, 20 * 0.46, 1e-9, 'v гружёного');
+  near(sc.kinematics.v_p_kmh, 20 * 0.63, 1e-9, 'v порожнего');
+  near(sc.times.t_load_train, 8 * 159, 1e-9, 'погрузка состава 21,2 мин');
+  // цикл: погрузка + разгрузка + L_гр/v_г + L_пор/v_п + потери на трогание и торможение по обоим ходам
+  const K = LG.K || null;
+  const r = LG.simulate(Object.assign({}, D0, { n_loco: 1 }), 'shift');
+  assert.ok(r.kpi.tonnes > 0);
+  // общий k_v действует, когда раздельные равны 0
+  const a = LG.scheme(Object.assign({}, D0, { k_v_g: 0, k_v_p: 0, k_v: 0.5 }));
+  near(a.kinematics.v_kmh, 10, 1e-9); near(a.kinematics.v_p_kmh, 10, 1e-9);
+  // норма выключена: старая формула t_пост + n·(t_подача + t_ПДМ)
+  const b = LG.scheme(Object.assign({}, D0, { t_wag_atu: 0 }));
+  near(b.times.t_load_train, 120 + 8 * (60 + 88.2), 1e-9);
 });

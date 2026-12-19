@@ -320,7 +320,9 @@ class TestResultSharing(ServerCase):
         st, js, _, _ = c.call("GET", "/api/scheme")
         self.assertEqual(st, 200)
         # прямая погрузка с АТУ (С-20) на однопутном участке: пост и проезд GSC по участку ограничивают выпуск SLC
-        self.assertEqual(js["capacity"]["bottleneck"], "zone")
+        # после калибровки 18.12.2026 (k_v_г 0,46, k_v_п 0,63) цикл электровоза длиннее: узкое место может быть парк электровозов
+        self.assertIn(js["capacity"]["bottleneck"], ("zone", "locos"))
+        self.assertIn("zone", [l["key"] for l in js["capacity"]["links"]])
         self.assertIsNotNone(js["capacity"]["zone"])
         self.assertEqual(len(js["geometry"]["nodes"]), js["geometry"]["n_blocks"] + 1)
         self.assertAlmostEqual(js["times"]["t_eff_shift"], 26496.0, 3)

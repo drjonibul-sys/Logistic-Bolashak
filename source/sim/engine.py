@@ -227,7 +227,8 @@ class Engine:
         self.t = 0.0
         self.q = []
         self.seq = 0
-        self.v = K.speed_ms(P["v_kmh"], P["k_v"])
+        self.v_g, self.v_e = K.speeds_ms(P)   # скорость гружёного и порожнего хода (k_v_г, k_v_п)
+        self.v = self.v_g
         self.nb = int(P["n_blocks"])
         self.Lb = P["L_path"] / self.nb
         Lg = P["L_gruz"] if P.get("L_gruz", 0) > 0 else P["L_path"]
@@ -242,8 +243,9 @@ class Engine:
         pg, pe, pg2, pe2 = _lane_parts(P, self.nb)
         self.Lp = K.train_length(P["L_loco"], int(P["n_wagons"]), P["L_wag"])
         self.cap_loop = K.loop_capacity(P["L_razm"], self.Lp, P["L_zap"])
-        self.loss_a = K.accel_loss(self.v, P["a"])
-        self.loss_b = K.brake_loss(self.v, P["b"])
+        self.la_g, self.la_e = K.accel_loss(self.v_g, P["a"]), K.accel_loss(self.v_e, P["a"])
+        self.lb_g, self.lb_e = K.brake_loss(self.v_g, P["b"]), K.brake_loss(self.v_e, P["b"])
+        self.loss_a, self.loss_b = self.la_g, self.lb_g
         lane_specs = [(Lg, Le, pg, pe)]
         if dual:
             Lg2, Le2, S2 = K.lanes_gsc(P)
@@ -275,7 +277,7 @@ class Engine:
         self.lane_g, self.lane_e = lanes[0]
         n_posts = K.slc_posts(P)
         n_posts_g = int(P.get("n_posts_gsc", 3)) if dual else 0
-        self.sys = [_Sys(0, "SLC", lanes[0][0], lanes[0][1], 0, n_posts, P["t_post"])]
+        self.sys = [_Sys(0, "SLC", lanes[0][0], lanes[0][1], 0, n_posts, K.post_time(P))]
         if dual:
             self.sys.append(_Sys(1, "GSC", lanes[1][0], lanes[1][1], n_posts, n_posts + n_posts_g, K.gsc_spot_time(P)))
         total_posts = n_posts + n_posts_g
@@ -368,7 +370,7 @@ class Engine:
             self.set_state(l, "ожидание блок-участка")
             l.dir = -1
             l.node = 1
-            l.pending = self.loss_a
+            l.pending = self.la(l)
             self.request_block(l, 0, 1)
             return
         self.set_state(l, "ожидание поста")
@@ -446,6 +448,16 @@ class Engine:
         else:
             self.finish_loading(l)
 
+    def vl(self, l):
+        """Скорость состава: гружёный или порожний ход."""
+        return self.v_g if l.loaded else self.v_e
+
+    def la(self, l):
+        return self.la_g if l.loaded else self.la_e
+
+    def lb(self, l):
+        return self.lb_g if l.loaded else self.lb_e
+
     def finish_loading(self, l):
         l.loaded = True
         l.cargo = int(self.P["n_wagons"]) * self.P["m_wag"]
@@ -456,7 +468,7 @@ class Engine:
         l.post = None
         self.assign_posts(self.sys[l.sys])
         l.dir = 1
-        l.pending = self.loss_a
+        l.pending = self.la(l)
         self.request_block(l, 0, 0)
 
     # ---------- блок-участки ----------
@@ -472,13 +484,13 @@ class Engine:
         elif ln.parked[node] < self.cap_loop:
             ln.parked[node] += 1
             l.parked_at = node
-            l.pending = self.loss_a + self.loss_b
+            l.pending = self.la(l) + self.lb(l)
             self.set_state(l, "стоянка на разминовке")
             if l.holding is not None:
-                self.at(self.t + self.Lp / self.v, self.release_block, l.holding, l)
+                self.at(self.t + self.Lp / self.vl(l), self.release_block, l.holding, l)
                 l.holding = None
         else:
-            l.pending = self.loss_a + self.loss_b
+            l.pending = self.la(l) + self.lb(l)
             self.set_state(l, "ожидание в выработке")
 
     def grant(self, l, j):
@@ -496,9 +508,9 @@ class Engine:
         d = l.dir
         dest = j + 1 if d == 1 else j
         end_dest = (dest == ln.m) if d == 1 else (dest == 0)
-        t_arr = t + pend + ln.len[j] / self.v + (self.loss_b if end_dest else 0.0)
+        t_arr = t + pend + ln.len[j] / self.vl(l) + (self.lb(l) if end_dest else 0.0)
         if l.holding is not None and l.holding is not B:
-            self.at(t + pend + self.Lp / self.v, self.release_block, l.holding, l)
+            self.at(t + pend + self.Lp / self.vl(l), self.release_block, l.holding, l)
         l.holding = B
         self.set_state(l, "ход гружёный" if l.loaded else "ход порожний")
         l.dest_x = ln.eq[dest]
@@ -513,7 +525,7 @@ class Engine:
             if self.za is not None and d == -1 and l.sys == 0 and l.holding is self.za and self.in_window(self.t):
                 pass   # пост С-20 внутри однопутного участка: состав держит его до отправления гружёным
             else:
-                self.at(self.t + self.Lp / self.v, self.release_block, l.holding, l)
+                self.at(self.t + self.Lp / self.vl(l), self.release_block, l.holding, l)
                 l.holding = None
             if d == 1:
                 self.want_kdrv(l)
@@ -567,7 +579,7 @@ class Engine:
         self.grant_kdrv(k)
         l.dir = -1
         l.node = sy.lane_e.m
-        l.pending = self.loss_a
+        l.pending = self.la(l)
         self.request_block(l, sy.lane_e.m - 1, sy.lane_e.m)
 
     # ---------- прогон ----------
@@ -704,7 +716,7 @@ def simulate(P, kind="shift", windows=None, horizon=None):
         "kind": kind,
         "params": P,
         "derived": {
-            "v_ms": eng.v, "v_kmh": eng.v * 3.6, "L_block": eng.Lb, "L_train": eng.Lp,
+            "v_ms": eng.v_g, "v_kmh": eng.v_g * 3.6, "v_g_ms": eng.v_g, "v_p_ms": eng.v_e, "v_p_kmh": eng.v_e * 3.6, "k_v_g": P.get("k_v_g", 0) or P["k_v"], "k_v_p": P.get("k_v_p", 0) or P["k_v"], "L_block": eng.Lb, "L_train": eng.Lp,
             "cap_loop": eng.cap_loop, "loss_accel": eng.loss_a, "loss_brake": eng.loss_b,
             "t_load_train": K.loading_train_time(P), "cycle_analytic": cyc_an,
             "windows": [[a, b] for a, b in windows], "horizon": hz, "t_eff_sum": t_sum,
@@ -824,7 +836,8 @@ def scheme(P):
     ориентира; ниже ориентира имитация бывает из-за пуска первого цикла и ожиданий.
     Для GSC звенья те же, но посты — орты 26–28 (n_пост·3600/(t_пос + n·t_в)), ПДМ не участвует.
     """
-    v = K.speed_ms(P["v_kmh"], P["k_v"])
+    vg, ve = K.speeds_ms(P)
+    v = 2.0 * vg * ve / (vg + ve)   # средняя (гармоническая) скорость цикла: путь туда и обратно одинаковой длины
     nb = int(P["n_blocks"])
     Lb = P["L_path"] / nb
     Lg, Le, S = K.lanes(P)
@@ -900,7 +913,7 @@ def scheme(P):
                           "formula": "3600 / ((L_блок + L_п) / v) − N_GSC / T_эф · 3600"})
         if zn:
             # состав SLC держит участок от входа до выхода с поста; проезды GSC (приоритет гружёных) уменьшают время участка
-            t_za_s = 2.0 * la + lb + (zn[0] + zn[1] + Lp) / v + t_load
+            t_za_s = 2.0 * la + lb + zn[0] / ve + zn[1] / vg + Lp / v + t_load
             share_g = min(gsc_pack["trains_ref"] * t_za_g / t_eff, 1.0) if t_eff > 0 else 0.0
             links.append({"key": "zone", "name": "Однопутный участок у С-20 (пост АТУ и проезд GSC)",
                           "rate": (1.0 - share_g) * 3600.0 / t_za_s,
@@ -910,7 +923,7 @@ def scheme(P):
             zone = dict(zone or {}, trunk={"et_a": tr[0], "et_b": tr[1], "lt2": tr[2], "rate": r_trunk})
     if zn and not dual:
         # без GSC участок занимает только состав SLC от входа до выхода с поста
-        t_za_s = 2.0 * la + lb + (zn[0] + zn[1] + Lp) / v + t_load
+        t_za_s = 2.0 * la + lb + zn[0] / ve + zn[1] / vg + Lp / v + t_load
         links.append({"key": "zone", "name": "Однопутный участок у С-20 (пост АТУ)", "rate": 3600.0 / t_za_s,
                       "formula": "3600 / t_зан,SLC,  t_зан,SLC = 2a + b + (L_уч,п + L_уч,гр + L_п)/v + t_погр.сост"})
         zone = {"t_slc": t_za_s, "t_gsc": 0.0, "share_gsc": 0.0, "L": zn[2], "L_e": zn[0], "L_g": zn[1], "x_gsc": zn[3]}
@@ -935,12 +948,12 @@ def scheme(P):
             "chord_m": math.hypot(10036 - 8156, 33512 - 33295),
         },
         "kinematics": {
-            "v_ms": v, "v_kmh": v * 3.6, "loss_accel": la, "loss_brake": lb, "loss_stop": la + lb,
+            "v_ms": vg, "v_kmh": vg * 3.6, "v_p_ms": ve, "v_p_kmh": ve * 3.6, "v_cycle_ms": v, "loss_accel": la, "loss_brake": lb, "loss_stop": la + lb,
             "s_accel": K.accel_path(v, P["a"]), "s_brake": K.brake_path(v, P["b"]),
             "t_occ_block": t_occ,
         },
         "times": {
-            "t_load_train": t_load, "t_unload": P["t_unload"], "t_run_one_way": (Lg + Le) / 2.0 / v + la + lb,
+            "t_load_train": t_load, "t_unload": P["t_unload"], "t_run_one_way": (Lg / vg + Le / ve) / 2.0 + la + lb,
             "cycle_analytic": cyc, "t_eff_shift": t_eff, "m_train": m_train,
         },
         "capacity": {

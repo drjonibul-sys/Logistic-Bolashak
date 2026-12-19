@@ -36,11 +36,12 @@ function renderTables() {
 
   const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
   $('#tblCalc').innerHTML =
-    row('Скорость v = k_v·v_пасп, км/ч (м/с)', `${fmt(kin.v_kmh, 1)} (${fmt(kin.v_ms, 3)})`) +
+    row('Скорость гружёного хода v_г = k_v_г·v_пасп, км/ч (м/с)', `${fmt(kin.v_kmh, 1)} (${fmt(kin.v_ms, 3)})`) +
+    row('Скорость порожнего хода v_п = k_v_п·v_пасп, км/ч (м/с)', `${fmt(kin.v_p_kmh, 1)} (${fmt(kin.v_p_ms, 3)})`) +
     row('Длина блок-участка L_б, м', fmt(geo.L_block, 0)) +
     row('Длина состава L_п = L_лок + n·L_в, м', fmt(geo.L_train, 0)) +
     row('Ёмкость разминовки k_р, составов', fmt(geo.cap_loop, 0)) +
-    row('Потеря на трогание v/(2a), с', fmt(kin.loss_accel, 1)) +
+    row('Потеря на трогание v/(2a) (по средней скорости цикла), с', fmt(kin.loss_accel, 1)) +
     row('Потеря на торможение v/(2b), с', fmt(kin.loss_brake, 1)) +
     row('Путь разгона v²/(2a), м', fmt(kin.s_accel, 1)) +
     row('Путь торможения v²/(2b), м', fmt(kin.s_brake, 1)) +

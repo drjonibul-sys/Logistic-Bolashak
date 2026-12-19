@@ -24,8 +24,13 @@ ROUND_ABS = 0.1000001      # поля, округлённые до 0,1 (ряды
 
 
 def make_jobs():
-    d = PR.defaults()
-    jobs = [("defaults-shift", dict(d), "shift"), ("defaults-day", dict(d), "day")]
+    d = dict(PR.defaults(), k_v_g=0, k_v_p=0, t_wag_atu=0, n_wagons=9)   # база до калибровки 18.12.2026
+    nd = PR.defaults()                                                    # новые умолчания: k_v_г 0,46, k_v_п 0,63, 8 вагонов, норма АТУ
+    jobs = [("defaults-shift", dict(d), "shift"), ("defaults-day", dict(d), "day"),
+            ("calib-shift", dict(nd), "shift"), ("calib-day", dict(nd), "day"),
+            ("calib-gsc", dict(nd, n_loco=9, n_loco_gsc=4, plan_gsc=1680.0), "shift"),
+            ("calib-norm-off", dict(nd, t_wag_atu=0), "shift"),
+            ("calib-fast-empty", dict(nd, k_v_g=0.3, k_v_p=0.9, n_loco=4), "shift")]
     for n in (1, 2, 3, 5, 12, 20, 30):
         jobs.append((f"loco-{n}", dict(d, n_loco=n), "shift"))
     jobs += [

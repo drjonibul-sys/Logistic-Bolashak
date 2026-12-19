@@ -11,6 +11,13 @@ def speed_ms(v_kmh: float, k_v: float) -> float:
     return v_kmh * k_v / 3.6
 
 
+def speeds_ms(p: dict):
+    """Скорости гружёного и порожнего хода, м/с: v = k_v · v_пасп; k_v_г, k_v_п (0 или нет в параметрах = общий k_v)."""
+    kg = p.get("k_v_g", 0) or p["k_v"]
+    ke = p.get("k_v_p", 0) or p["k_v"]
+    return speed_ms(p["v_kmh"], kg), speed_ms(p["v_kmh"], ke)
+
+
 def accel_loss(v: float, a: float) -> float:
     """Потеря времени на трогание: v/(2a), с."""
     return v / (2.0 * a)
@@ -100,12 +107,19 @@ def position_on_edge(tau: float, length: float, v: float, a: float, b: float) ->
 
 def wagon_load_time(p: dict) -> float:
     """Время погрузки одной вагонетки, с: один ковш — одна вагонетка, t = n_ков · t_ПДМ (n_ков по умолчанию 1)."""
+    if p.get("t_wag_atu", 0) > 0:
+        return max(p["t_wag_atu"] - p["t_podacha"], 1.0)   # не менее 1 с на ПДМ
     return p.get("n_kov", 1) * p["t_pdm"]
 
 
+def post_time(p: dict) -> float:
+    """Постановка состава под погрузку на посту SLC, с: при норме АТУ (t_wag_atu > 0) входит в норму и равна 0."""
+    return 0.0 if p.get("t_wag_atu", 0) > 0 else p["t_post"]
+
+
 def loading_train_time(p: dict) -> float:
-    """t_погр.сост = t_пост + n·(t_подача + t_ц,ПДМ), с (без ожиданий)."""
-    return p["t_post"] + p["n_wagons"] * (p["t_podacha"] + wagon_load_time(p))
+    """t_погр.сост = t_пост + n·(t_подача + t_ц,ПДМ), с (без ожиданий). При норме АТУ: n·t_ваг (2,65 мин на вагон)."""
+    return post_time(p) + p["n_wagons"] * (p["t_podacha"] + wagon_load_time(p))
 
 
 def lanes(p: dict):
@@ -119,12 +133,12 @@ def lanes(p: dict):
 def cycle_analytic(p: dict) -> float:
     """Цикл одного локомотива без ожиданий (тест T1), с.
 
-    t_ц = t_погр.сост + t_разгр + 2·L/v + 2·(v/(2a) + v/(2b)).
+    t_ц = t_погр.сост + t_разгр + L_гр/v_г + L_пор/v_п + Σ(v/(2a) + v/(2b)) по обоим ходам.
     """
-    v = speed_ms(p["v_kmh"], p["k_v"])
+    vg, ve = speeds_ms(p)
     lg, le, _ = lanes(p)
-    return (loading_train_time(p) + p["t_unload"]
-            + (lg + le) / v + 2.0 * stop_loss(v, p["a"], p["b"]))
+    return (loading_train_time(p) + p["t_unload"] + lg / vg + le / ve
+            + stop_loss(vg, p["a"], p["b"]) + stop_loss(ve, p["a"], p["b"]))
 
 
 def fleet(p: dict) -> dict:
@@ -172,10 +186,10 @@ def lanes_gsc(p: dict):
 
 def cycle_analytic_gsc(p: dict) -> float:
     """Цикл электровоза GSC без ожиданий, с: t_пос + n·t_в + t_разгр + (L_гр + L_пор)/v + 2·(v/2a + v/2b)."""
-    v = speed_ms(p["v_kmh"], p["k_v"])
+    vg, ve = speeds_ms(p)
     lg, le, _ = lanes_gsc(p)
-    return (gsc_spot_time(p) + gsc_load_time(p) + p["t_unload"]
-            + (lg + le) / v + 2.0 * stop_loss(v, p["a"], p["b"]))
+    return (gsc_spot_time(p) + gsc_load_time(p) + p["t_unload"] + lg / vg + le / ve
+            + stop_loss(vg, p["a"], p["b"]) + stop_loss(ve, p["a"], p["b"]))
 
 
 def zone_atu(p: dict):

@@ -14,8 +14,11 @@ from sim import params as PR  # noqa: E402
 from sim.engine import Engine, scheme, simulate, make_windows  # noqa: E402
 
 
+LEG = {"k_v_g": 0, "k_v_p": 0, "t_wag_atu": 0, "n_wagons": 9}   # база до калибровки 18.12.2026: общий k_v, 9 вагонов, без нормы АТУ
+
 def P(**kw):
     p = PR.defaults()
+    p.update(LEG)
     p.update(kw)
     return p
 
@@ -74,6 +77,25 @@ class TestT1Cycle(unittest.TestCase):
 
     def test_six_blocks(self):
         self._check(6)
+
+    def test_calibrated_cycle(self):
+        """Калибровка 18.12.2026: раздельные k_v (0,46 гружёный, 0,63 порожний), 8 вагонов, норма АТУ 21,2 мин на состав."""
+        d = PR.defaults()
+        p = dict(d, n_loco=1, n_blocks=1)
+        vg, ve = K.speeds_ms(p)
+        self.assertAlmostEqual(vg * 3.6, 9.2, 9)
+        self.assertAlmostEqual(ve * 3.6, 12.6, 9)
+        self.assertAlmostEqual(K.loading_train_time(p), 8 * 159.0, 9)
+        lg, le, _ = K.lanes(p)
+        an = (K.loading_train_time(p) + p["t_unload"] + lg / vg + le / ve
+              + K.stop_loss(vg, p["a"], p["b"]) + K.stop_loss(ve, p["a"], p["b"]))
+        self.assertAlmostEqual(K.cycle_analytic(p), an, 9)
+        r = simulate(p, windows=[(0.0, 40000.0)], horizon=40000.0)
+        self.assertAlmostEqual(r["kpi"]["cycle_mean"], an, 3)
+        # k_v_г = k_v_п = 0: общий k_v
+        q = dict(d, k_v_g=0, k_v_p=0, k_v=0.7)
+        self.assertAlmostEqual(K.speeds_ms(q)[0], 14 / 3.6, 9)
+        self.assertAlmostEqual(K.speeds_ms(q)[1], 14 / 3.6, 9)
 
     def test_cycle_value(self):
         # L = 2400 м: 46,87 мин (46,3 мин без разгона и торможения + 0,57 мин)
@@ -242,7 +264,7 @@ if __name__ == "__main__":
 class TestSharedLanes(unittest.TestCase):
     """Раздельные гружёный и порожний путь, общий участок — грузовой квершлаг №1 (версия 0.14.0)."""
 
-    LAN = dict(PR.defaults(), L_path=3133.0, L_gruz=2076.1, L_por=4190.3, L_obsh=756.2, x_obsh_g=677.5, x_obsh_p=2825.5)
+    LAN = dict(PR.defaults(), **LEG, L_path=3133.0, L_gruz=2076.1, L_por=4190.3, L_obsh=756.2, x_obsh_g=677.5, x_obsh_p=2825.5)
 
     def test_zero_params_is_legacy(self):
         d = PR.defaults()
@@ -278,7 +300,7 @@ class TestSharedLanes(unittest.TestCase):
 class TestDualSystems(unittest.TestCase):
     """SLC (прямая погрузка с АТУ) и GSC (орты 26, 27, 28): роли электровозов, планы, посты (версия 0.16.0)."""
 
-    DUAL = dict(PR.defaults(), L_path=3133.0, L_gruz=2076.1, L_por=4190.3, L_obsh=756.2, x_obsh_g=677.5, x_obsh_p=2825.5,
+    DUAL = dict(PR.defaults(), **LEG, L_path=3133.0, L_gruz=2076.1, L_por=4190.3, L_obsh=756.2, x_obsh_g=677.5, x_obsh_p=2825.5,
                 n_posts=1, plan_slc=1200.0, plan_gsc=1680.0, n_loco=9, n_loco_gsc=4, n_loco_rez=1, n_loco_rem=1,
                 L_gruz_gsc=3242.3, L_por_gsc=4174.7, x_obsh_g_gsc=1727.8, x_obsh_p_gsc=2753.1)
 

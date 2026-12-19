@@ -48,7 +48,8 @@ function renderParams(ref) {
   let h = '<h3>Ключевые параметры</h3><table>';
   h += row('Электровозов Ferrit в работе', fmt(v.n_loco, 0));
   h += row('Состав', `${fmt(v.n_wagons, 0)} ВДР × ${fmt(v.m_wag, 0)} т = ${fmt(mTrain, 0)} т`);
-  h += row('Скорость на маршруте', `${fmt(v.v_kmh * v.k_v, 1)} км/ч (${fmt(v.k_v * 100, 0)} % от паспортной ${fmt(v.v_kmh, 0)})`);
+  const kg = v.k_v_g || v.k_v, kp = v.k_v_p || v.k_v;
+  h += row('Скорость гружёного / порожнего хода', `${fmt(v.v_kmh * kg, 1)} / ${fmt(v.v_kmh * kp, 1)} км/ч (${fmt(kg * 100, 0)} % и ${fmt(kp * 100, 0)} % от паспортной ${fmt(v.v_kmh, 0)})`);
   h += row('Длина пути пост → КДРВ', fmt(v.L_path, 0) + ' м');
   h += row('Постов погрузки / ПДМ', `${fmt(v.n_posts, 0)} / ${fmt(v.n_loader, 0)}`);
   h += row('КТГ электровозов', fmt(v.ktg, 2));
