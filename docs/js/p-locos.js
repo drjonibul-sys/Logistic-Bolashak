@@ -21,7 +21,7 @@ function findingsOf(R) {
   const res = [];
   r.posts.forEach((x, i) => res.push([`пост ${postLabel(R, i)}`, x]));
   res.push(['ПДМ ST1030 №2', r.loader], ['КДРВ №2', r.kdrv]);
-  if (R.derived.fleet && R.derived.fleet.gsc > 0 && R.params.kdrv_gsc === 1) res.push(['КДРВ №1', r.kdrv_list[1]]);
+  if (R.params.dyn_disp === 1 || (R.derived.fleet && R.derived.fleet.gsc > 0 && R.params.kdrv_gsc === 1)) res.push(['КДРВ №1', r.kdrv_list[1]]);
   r.blocks.forEach((x, i) => res.push([`блок-участок ${i + 1}`, x]));
   const hot = res.slice().sort((a, b) => b[1] - a[1])[0];
   out.push(`Наиболее загруженный ресурс: ${hot[0]}, ${pct(hot[1])} времени окон работы.`);

@@ -209,6 +209,7 @@ class _Loco:
         self.x0 = 0.0
         self.dest_x = 0.0
         self.arr_t = 0.0
+        self.kd = 0           # станция выгрузки текущего или последнего рейса (0 КДРВ №2, 1 КДРВ №1)
         self.load_t0 = 0.0
         self.post0 = -1
         self.last_post = -1   # номер поста (в своей системе), на котором состав грузился последний раз
@@ -290,6 +291,16 @@ class Engine:
         self.sys[0].kd = 0
         if dual:
             self.sys[1].kd = 1 if int(P.get("kdrv_gsc", 1)) == 1 else 0
+        # динамическое распределение (19.12.2026): система погрузки и станция выбираются по занятости
+        self.dyn = int(P.get("dyn_disp", 0) or 0) == 1
+        self.sys_assigned = [0, 0]       # составы, идущие на посты системы или стоящие на них
+        self.kd_assigned = [0, 0]        # гружёные составы, идущие на станцию, ожидающие или разгружающиеся
+        self.kd_cnt = [0, 0]             # выбор станции за прогон (для доли kd1_доля)
+        self.sw_g = None                 # куда выставлена стрелка у станций для гружёных
+        self.sw_e = None                 # и для порожних
+        self.kdrv_trains = [0, 0]        # разгрузок на КДРВ №2 и КДРВ №1
+        self.sw_events = 0
+        self.sw_time = 0.0
         self.loader_cnt = 0
         self.loader_q = []
         self.loader_busy = 0.0
@@ -305,12 +316,50 @@ class Engine:
         self.q_loader = [(0.0, 0)]
         self.deadlock = False
         self.locos = [_Loco(i) for i in range(int(P["n_loco"]))]
-        roles = ["SLC"] * fl["slc"] + ["GSC"] * fl["gsc"] + ["резерв"] * fl["rez"] + ["ремонт"] * fl["rem"] \
+        n_pool = fl["slc"] + fl["gsc"]
+        roles = (["SLC"] * n_pool if self.dyn else ["SLC"] * fl["slc"] + ["GSC"] * fl["gsc"]) + ["резерв"] * fl["rez"] + ["ремонт"] * fl["rem"] \
             + ["уборка породы"] * fl["por"]
         for l, r in zip(self.locos, roles):
             l.role = r
             l.sys = 1 if r == "GSC" else 0
             l.idle = r not in ("SLC", "GSC")
+
+    # ---------- динамическое распределение ----------
+    def pick_sys(self, l):
+        """Система погрузки для свободного состава: сначала система со свободным постом (по меньшему выполнению плана),
+        при ничьей SLC; если свободных постов нет, излишек идёт на АТУ (SLC)."""
+        best = 0
+        if len(self.sys) > 1:
+            pl = K.plans(self.P)
+            cand = []
+            for s in self.sys:
+                if (s.p1 - s.p0) - self.sys_assigned[s.idx] > 0:
+                    plan = pl[s.idx]
+                    cand.append(((self.sys_unloaded[s.idx] / plan) if plan > 0 else 1e9, s.idx))
+            if cand:
+                best = min(cand)[1]
+        l.sys = best
+        l.role = "SLC" if best == 0 else "GSC"
+        self.sys_assigned[best] += 1
+
+    def pick_kd(self, l):
+        """Станция выгрузки: меньше занятость (составы на подходе, в очереди и на разгрузке), при равной доле kd1_доля."""
+        a0, a1 = self.kd_assigned
+        if a1 < a0:
+            k = 1
+        elif a0 < a1:
+            k = 0
+        else:
+            tot = self.kd_cnt[0] + self.kd_cnt[1]
+            k = 1 if (tot == 0 or self.kd_cnt[1] / tot < self.P["kd1_share"]) else 0
+        l.kd = k
+        self.kd_assigned[k] += 1
+        self.kd_cnt[k] += 1
+
+    def kd_dx(self, l):
+        """Смещение пути относительно базовой станции полосы: +L_kd12 на КДРВ №1, −L_kd12 на КДРВ №2 при базе КДРВ №1."""
+        base = self.sys[l.sys].kd
+        return ((1 if l.kd == 1 else 0) - (1 if base == 1 else 0)) * self.P["L_kd12"]
 
     # ---------- вспомогательное ----------
     def at(self, t, fn, *args):
@@ -467,6 +516,11 @@ class Engine:
         self.posts[i] = None
         l.post = None
         self.assign_posts(self.sys[l.sys])
+        if self.dyn:
+            self.sys_assigned[l.sys] -= 1
+            self.pick_kd(l)
+        else:
+            l.kd = self.sys[l.sys].kd
         l.dir = 1
         l.pending = self.la(l)
         self.request_block(l, 0, 0)
@@ -508,7 +562,24 @@ class Engine:
         d = l.dir
         dest = j + 1 if d == 1 else j
         end_dest = (dest == ln.m) if d == 1 else (dest == 0)
-        t_arr = t + pend + ln.len[j] / self.vl(l) + (self.lb(l) if end_dest else 0.0)
+        extra = 0.0
+        if self.dyn and l.loaded and end_dest:
+            dx = self.kd_dx(l)
+            if self.sw_g is not None and self.sw_g != l.kd:
+                extra += self.P["t_strelka"]
+                self.sw_events += 1
+                self.sw_time += self.P["t_strelka"]
+            self.sw_g = l.kd
+            extra += (max(ln.len[j] + dx, 0.0) - ln.len[j]) / self.vl(l)
+        elif self.dyn and not l.loaded and d == -1 and j == ln.m - 1 and l.node == ln.m:
+            dx = self.kd_dx(l)
+            if self.sw_e is not None and self.sw_e != l.kd:
+                extra += self.P["t_strelka"]
+                self.sw_events += 1
+                self.sw_time += self.P["t_strelka"]
+            self.sw_e = l.kd
+            extra += (max(ln.len[j] + dx, 0.0) - ln.len[j]) / self.vl(l)
+        t_arr = t + pend + extra + ln.len[j] / self.vl(l) + (self.lb(l) if end_dest else 0.0)
         if l.holding is not None and l.holding is not B:
             self.at(t + pend + self.Lp / self.vl(l), self.release_block, l.holding, l)
         l.holding = B
@@ -548,7 +619,7 @@ class Engine:
     # ---------- КДРВ ----------
     def want_kdrv(self, l):
         self.set_state(l, "ожидание КДРВ")
-        k = self.sys[l.sys].kd
+        k = l.kd
         self.kdrv_q[k].append(l)
         self.grant_kdrv(k)
         self.logq()
@@ -564,8 +635,7 @@ class Engine:
 
     def end_unload(self, l):
         t = self.t
-        sy = self.sys[l.sys]
-        k = sy.kd
+        k = l.kd
         self.kdrv_busy[k] += self.overlap(self.kdrv_start[k], t)
         self.kdrv[k] = None
         self.unloaded_total += l.cargo
@@ -577,6 +647,11 @@ class Engine:
         l.marks.append(t)
         self.unload_events.append((t, self.unloaded_total))
         self.grant_kdrv(k)
+        self.kdrv_trains[k] += 1
+        if self.dyn:
+            self.kd_assigned[k] -= 1
+            self.pick_sys(l)
+        sy = self.sys[l.sys]
         l.dir = -1
         l.node = sy.lane_e.m
         l.pending = self.la(l)
@@ -588,6 +663,8 @@ class Engine:
             if l.idle:
                 self.set_state(l, l.role)
             else:
+                if self.dyn:
+                    self.pick_sys(l)
                 self.at(0.0, self.want_post, l)
         for _, b in self.windows:
             self.at(b, self.window_end)
@@ -746,6 +823,9 @@ def simulate(P, kind="shift", windows=None, horizon=None):
             "loader": eng.loader_busy / (t_sum * int(P["n_loader"])) if t_sum else 0.0,
             "kdrv": eng.kdrv_busy[0] / t_sum if t_sum else 0.0,
             "kdrv_list": [b / t_sum if t_sum else 0.0 for b in eng.kdrv_busy],
+            "kdrv_trains": list(eng.kdrv_trains),
+            "sw_events": eng.sw_events,
+            "sw_time": eng.sw_time,
             "q_post_max": max(v for _, v in eng.q_post),
             "q_kdrv_max": max(v for _, v in eng.q_kdrv),
             "q_loader_max": max(v for _, v in eng.q_loader),

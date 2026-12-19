@@ -24,7 +24,7 @@ ROUND_ABS = 0.1000001      # поля, округлённые до 0,1 (ряды
 
 
 def make_jobs():
-    d = dict(PR.defaults(), k_v_g=0, k_v_p=0, t_wag_atu=0, n_wagons=9)   # база до калибровки 18.12.2026
+    d = dict(PR.defaults(), k_v_g=0, k_v_p=0, t_wag_atu=0, n_wagons=9, dyn_disp=0)   # база до калибровки и динамики 18.12.2026
     nd = PR.defaults()                                                    # новые умолчания: k_v_г 0,46, k_v_п 0,63, 8 вагонов, норма АТУ
     jobs = [("defaults-shift", dict(d), "shift"), ("defaults-day", dict(d), "day"),
             ("calib-shift", dict(nd), "shift"), ("calib-day", dict(nd), "day"),
@@ -107,6 +107,14 @@ def make_jobs():
              ("trunk-three-loops", dict(trunk, n_loco=10, n_loco_gsc=3, L_razm=200.0), "shift"),
              ("trunk-one-gsc", dict(trunk, n_loco=7, n_loco_gsc=1), "shift"),
              ("trunk-no-zone", dict(trunk, L_atu=0.0, n_loco=9, n_loco_gsc=3), "shift")]
+    # динамическое распределение составов по постам и станциям, перевод стрелок (19.12.2026)
+    jobs += [("dyn-default", dict(nd, n_loco=7), "shift"),
+             ("dyn-trunk", dict(trunk, dyn_disp=1, n_loco=7, n_loco_gsc=3, n_loco_rez=1), "shift"),
+             ("dyn-trunk-day", dict(trunk, dyn_disp=1, n_loco=9, n_loco_gsc=3), "day"),
+             ("dyn-zone-share", dict(zone, dyn_disp=1, n_loco=9, n_loco_gsc=3, kd1_share=0.2, t_strelka=60.0), "shift"),
+             ("dyn-kdrv2-base", dict(trunk, dyn_disp=1, n_loco=9, n_loco_gsc=3, kdrv_gsc=2, L_kd12=300.0), "shift"),
+             ("dyn-no-switch", dict(trunk, dyn_disp=1, n_loco=9, n_loco_gsc=3, t_strelka=0.0, L_kd12=0.0), "shift"),
+             ("dyn-slc-only", dict(zone, dyn_disp=1, n_loco=7, n_loco_gsc=0, n_posts=2), "shift")]
     rnd = random.Random(20261024)
     meta = PR.meta()
     for i in range(40):

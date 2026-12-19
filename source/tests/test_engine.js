@@ -7,12 +7,12 @@ const path = require('path');
 const LG = require(path.join(__dirname, '..', 'static', 'js', 'engine.js'));
 
 const D0 = LG.defaults();                                        // новые умолчания (калибровка 18.12.2026)
-const LEG = { k_v_g: 0, k_v_p: 0, t_wag_atu: 0, n_wagons: 9 };    // база до калибровки: общий k_v 0,7, 9 вагонов
+const LEG = { k_v_g: 0, k_v_p: 0, t_wag_atu: 0, n_wagons: 9, dyn_disp: 0 };    // база до калибровки: общий k_v 0,7, 9 вагонов
 const D = Object.assign({}, D0, LEG);
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} != ${b}`);
 
-test('справочник: 231 параметр, значения проходят проверку', () => {
-  assert.equal(Object.keys(D).length, 231);
+test('справочник: 235 параметр, значения проходят проверку', () => {
+  assert.equal(Object.keys(D).length, 235);
   const v = LG.validate(D);
   assert.deepEqual(v.errors, []);
   assert.deepEqual(v.clean, D);
@@ -772,4 +772,17 @@ test('калибровка 18.12.2026: k_v_г 0,46, k_v_п 0,63, 8 вагоно�
   // норма выключена: старая формула t_пост + n·(t_подача + t_ПДМ)
   const b = LG.scheme(Object.assign({}, D0, { t_wag_atu: 0 }));
   near(b.times.t_load_train, 120 + 8 * (60 + 88.2), 1e-9);
+});
+
+test('динамическое распределение 19.12.2026: оба КДРВ в работе, перевод стрелок, прежний режим без смены станций', () => {
+  assert.equal(D0.dyn_disp, 1); assert.equal(D0.kd1_share, 0.6); assert.equal(D0.t_strelka, 240); assert.equal(D0.L_kd12, 156);
+  const r = LG.simulate(Object.assign({}, D0, { dyn_disp: 1, n_loco: 7 }), 'shift');
+  const kt = r.resources.kdrv_trains;
+  assert.ok(kt[0] > 0 && kt[1] > 0, 'обе станции');
+  assert.equal(kt[0] + kt[1], r.kpi.trains);
+  assert.ok(r.resources.sw_events > 0);
+  assert.ok(Math.abs(r.resources.sw_time - r.resources.sw_events * 240) < 1e-6);
+  const leg = LG.simulate(Object.assign({}, D0, { dyn_disp: 0, n_loco: 7 }), 'shift');
+  assert.equal(leg.resources.kdrv_trains[1], 0);
+  assert.equal(leg.resources.sw_events, 0);
 });

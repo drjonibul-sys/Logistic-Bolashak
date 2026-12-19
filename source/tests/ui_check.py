@@ -550,7 +550,7 @@ try:
         pg.fill('input[data-key=n_loco]', '7')
         pg.fill('input[data-key=n_posts]', '2')
         pg.fill('input[data-key=n_loader]', '1')
-        for k_, v_ in (('n_wagons', '9'), ('k_v_g', '0'), ('k_v_p', '0'), ('t_wag_atu', '0')):
+        for k_, v_ in (('n_wagons', '9'), ('k_v_g', '0'), ('k_v_p', '0'), ('t_wag_atu', '0'), ('dyn_disp', '0')):
             pg.fill('input[data-key=%s]' % k_, v_)   # прежняя база до калибровки 18.12.2026
         pg.fill('input[data-key=L_obsh]', '0')   # блокировка возможна при общем пути (прежняя модель)
         pg.fill('input[data-key=n_loco_gsc]', '0')   # одна система SLC
@@ -587,7 +587,7 @@ try:
             import json
             pg.click('#btnMoveShow')
             vals = json.loads(pg.input_value('#moveText'))
-            check('перенос: показаны все 231 параметр', vals.get('n_loco') == 7 and len(vals) == 231, len(vals))
+            check('перенос: показаны все 235 параметр', vals.get('n_loco') == 7 and len(vals) == 235, len(vals))
             pg.fill('#moveText', '{oops')
             pg.click('#btnMoveLoad')
             pg.wait_for_function("() => document.querySelector('#moveMsg').textContent.length > 0 && document.querySelector('#moveMsg').classList.contains('err')")

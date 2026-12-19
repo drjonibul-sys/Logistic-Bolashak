@@ -71,7 +71,13 @@ function renderKpi(R) {
   r.posts.forEach((x, i) => { h += row((/^Орт/.test(postLabel(R, i)) ? '' : 'Пост ') + postLabel(R, i), pct(x)); });
   h += row('ПДМ ST1030 №2 (только погрузка вагонов SLC)', pct(r.loader));
   h += row('КДРВ №2', pct(r.kdrv));
-  if (d.fleet && d.fleet.gsc > 0 && R.params.kdrv_gsc === 1) h += row('КДРВ №1 (разгрузка GSC)', pct(r.kdrv_list[1]));
+  const dynKd = R.params.dyn_disp === 1;
+  if (dynKd || (d.fleet && d.fleet.gsc > 0 && R.params.kdrv_gsc === 1)) h += row(dynKd ? 'КДРВ №1' : 'КДРВ №1 (разгрузка GSC)', pct(r.kdrv_list[1]));
+  if (dynKd && r.kdrv_trains) {
+    const kt = r.kdrv_trains, tot = kt[0] + kt[1];
+    h += row('Составов на КДРВ №2 / КДРВ №1', `${kt[0]} / ${kt[1]}` + (tot ? ` (${Math.round(100 * kt[1] / tot)} % на КДРВ №1)` : ''));
+    h += row('Переводов стрелки при смене станции', `${r.sw_events} (простой ${Math.round(r.sw_time / 60)} мин за прогон)`);
+  }
   h += row('Наибольшая очередь: посты / ПДМ / КДРВ', `${r.q_post_max} / ${r.q_loader_max} / ${r.q_kdrv_max}`);
   h += '</table>';
 

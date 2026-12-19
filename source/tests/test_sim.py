@@ -14,7 +14,7 @@ from sim import params as PR  # noqa: E402
 from sim.engine import Engine, scheme, simulate, make_windows  # noqa: E402
 
 
-LEG = {"k_v_g": 0, "k_v_p": 0, "t_wag_atu": 0, "n_wagons": 9}   # база до калибровки 18.12.2026: общий k_v, 9 вагонов, без нормы АТУ
+LEG = {"k_v_g": 0, "k_v_p": 0, "t_wag_atu": 0, "n_wagons": 9, "dyn_disp": 0}   # база до калибровки 18.12.2026: общий k_v, 9 вагонов, без нормы АТУ
 
 def P(**kw):
     p = PR.defaults()
@@ -81,7 +81,7 @@ class TestT1Cycle(unittest.TestCase):
     def test_calibrated_cycle(self):
         """Калибровка 18.12.2026: раздельные k_v (0,46 гружёный, 0,63 порожний), 8 вагонов, норма АТУ 21,2 мин на состав."""
         d = PR.defaults()
-        p = dict(d, n_loco=1, n_blocks=1)
+        p = dict(d, n_loco=1, n_blocks=1, dyn_disp=0)
         vg, ve = K.speeds_ms(p)
         self.assertAlmostEqual(vg * 3.6, 9.2, 9)
         self.assertAlmostEqual(ve * 3.6, 12.6, 9)
@@ -96,6 +96,34 @@ class TestT1Cycle(unittest.TestCase):
         q = dict(d, k_v_g=0, k_v_p=0, k_v=0.7)
         self.assertAlmostEqual(K.speeds_ms(q)[0], 14 / 3.6, 9)
         self.assertAlmostEqual(K.speeds_ms(q)[1], 14 / 3.6, 9)
+
+    def test_dynamic_stations(self):
+        """19.12.2026: гружёный состав выбирает станцию по занятости; при равной занятости действует доля КДРВ №1 60 %."""
+        p = dict(PR.defaults(), n_loco=1, n_blocks=1)
+        r = simulate(p, windows=[(0.0, 80000.0)], horizon=80000.0)
+        n2, n1 = r["resources"]["kdrv_trains"]
+        self.assertGreaterEqual(n1 + n2, 15)
+        self.assertAlmostEqual(n1 / (n1 + n2), 0.6, delta=0.05)
+        self.assertGreater(r["resources"]["sw_events"], 0)
+        # перевод стрелки: каждая смена станции (на гружёном и порожнем ходе) добавляет t_стрелка
+        self.assertAlmostEqual(r["resources"]["sw_time"], r["resources"]["sw_events"] * p["t_strelka"], 6)
+        # без перевода стрелок и дополнительных 156 м цикл короче
+        q = dict(p, t_strelka=0.0, L_kd12=0.0)
+        r0 = simulate(q, windows=[(0.0, 80000.0)], horizon=80000.0)
+        self.assertLess(r0["kpi"]["cycle_mean"], r["kpi"]["cycle_mean"])
+        # прежний режим: SLC только на КДРВ №2
+        leg = simulate(dict(p, dyn_disp=0), windows=[(0.0, 80000.0)], horizon=80000.0)
+        self.assertEqual(leg["resources"]["kdrv_trains"][1], 0)
+        self.assertEqual(leg["resources"]["sw_events"], 0)
+
+    def test_dynamic_two_stations_busy(self):
+        """Семь составов: оба КДРВ работают, станция не выбирается занятой при свободной другой."""
+        p = dict(PR.defaults(), n_loco=7)
+        r = simulate(p, "shift")
+        n2, n1 = r["resources"]["kdrv_trains"]
+        self.assertGreater(n1, 0)
+        self.assertGreater(n2, 0)
+        self.assertEqual(n1 + n2, r["kpi"]["trains"])
 
     def test_cycle_value(self):
         # L = 2400 м: 46,87 мин (46,3 мин без разгона и торможения + 0,57 мин)

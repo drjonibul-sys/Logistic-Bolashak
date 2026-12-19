@@ -277,7 +277,7 @@
     constructor(i) {
       this.id = i; this.sys = 0; this.role = 'SLC'; this.idle = false; this.node = 0; this.dir = -1; this.loaded = false; this.cargo = 0; this.pending = 0;
       this.holding = null; this.parkedAt = null; this.post = null; this.wagon = 0;
-      this.state = null; this.stateT = 0; this.x0 = 0; this.destX = 0; this.arrT = 0; this.loadT0 = 0; this.post0 = -1; this.lastPost = -1; this.lp0 = -1;
+      this.state = null; this.stateT = 0; this.x0 = 0; this.destX = 0; this.arrT = 0; this.kd = 0; this.loadT0 = 0; this.post0 = -1; this.lastPost = -1; this.lp0 = -1;
       this.states = []; this.marks = []; this.trips = 0; this.tonnes = 0;
     }
   }
@@ -349,6 +349,10 @@
       this.sysUnloaded = [0, 0];
       this.sys[0].kd = 0;
       if (dual) this.sys[1].kd = Math.trunc(P.kdrv_gsc) === 1 ? 1 : 0;
+      // динамическое распределение (19.12.2026): система погрузки и станция выбираются по занятости
+      this.dyn = Math.trunc(P.dyn_disp || 0) === 1;
+      this.sysAssigned = [0, 0]; this.kdAssigned = [0, 0]; this.kdCnt = [0, 0];
+      this.swG = null; this.swE = null; this.kdrvTrains = [0, 0]; this.swEvents = 0; this.swTime = 0;
       this.loaderCnt = 0; this.loaderQ = []; this.loaderBusy = 0;
       this.kdrv = [null, null]; this.kdrvQ = [[], []]; this.kdrvStart = [0, 0]; this.kdrvBusy = [0, 0];
       this.loadedTotal = 0; this.unloadedTotal = 0; this.unloadEvents = [];
@@ -357,11 +361,48 @@
       this.locos = [];
       for (let i = 0; i < Math.trunc(P.n_loco); i++) this.locos.push(new Loco(i));
       const roles = [];
-      [['SLC', fl.slc], ['GSC', fl.gsc], ['резерв', fl.rez], ['ремонт', fl.rem], ['уборка породы', fl.por]]
+      [['SLC', this.dyn ? fl.slc + fl.gsc : fl.slc], ['GSC', this.dyn ? 0 : fl.gsc], ['резерв', fl.rez], ['ремонт', fl.rem], ['уборка породы', fl.por]]
         .forEach(r => { for (let i = 0; i < r[1]; i++) roles.push(r[0]); });
       this.locos.forEach((l, i) => {
         l.role = roles[i]; l.sys = l.role === 'GSC' ? 1 : 0; l.idle = l.role !== 'SLC' && l.role !== 'GSC';
       });
+    }
+
+    /* ---------- динамическое распределение ---------- */
+    pickSys(l) {
+      let best = 0;
+      if (this.sys.length > 1) {
+        const pl = K.plans(this.P);
+        let bf = null, bi = 0;
+        for (const s of this.sys) {
+          if ((s.p1 - s.p0) - this.sysAssigned[s.idx] > 0) {
+            const plan = pl[s.idx];
+            const f = plan > 0 ? this.sysUnloaded[s.idx] / plan : 1e9;
+            if (bf === null || f < bf || (f === bf && s.idx < bi)) { bf = f; bi = s.idx; }
+          }
+        }
+        if (bf !== null) best = bi;
+      }
+      l.sys = best;
+      l.role = best === 0 ? 'SLC' : 'GSC';
+      this.sysAssigned[best] += 1;
+    }
+    pickKd(l) {
+      const a0 = this.kdAssigned[0], a1 = this.kdAssigned[1];
+      let k;
+      if (a1 < a0) k = 1;
+      else if (a0 < a1) k = 0;
+      else {
+        const tot = this.kdCnt[0] + this.kdCnt[1];
+        k = (tot === 0 || this.kdCnt[1] / tot < this.P.kd1_share) ? 1 : 0;
+      }
+      l.kd = k;
+      this.kdAssigned[k] += 1;
+      this.kdCnt[k] += 1;
+    }
+    kdDx(l) {
+      const base = this.sys[l.sys].kd;
+      return ((l.kd === 1 ? 1 : 0) - (base === 1 ? 1 : 0)) * this.P.L_kd12;
     }
 
     /* ---------- вспомогательное ---------- */
@@ -493,6 +534,7 @@
       this.posts[i] = null;
       l.post = null;
       this.assignPosts(this.sys[l.sys]);
+      if (this.dyn) { this.sysAssigned[l.sys] -= 1; this.pickKd(l); } else l.kd = this.sys[l.sys].kd;
       l.dir = 1;
       l.pending = this.la(l);
       this.requestBlock(l, 0, 0);
@@ -532,7 +574,19 @@
       const d = l.dir;
       const dest = d === 1 ? j + 1 : j;
       const endDest = d === 1 ? dest === ln.m : dest === 0;
-      const tArr = t + pend + ln.len[j] / this.vl(l) + (endDest ? this.lb(l) : 0);
+      let extra = 0;
+      if (this.dyn && l.loaded && endDest) {
+        const dx = this.kdDx(l);
+        if (this.swG !== null && this.swG !== l.kd) { extra += this.P.t_strelka; this.swEvents += 1; this.swTime += this.P.t_strelka; }
+        this.swG = l.kd;
+        extra += (Math.max(ln.len[j] + dx, 0) - ln.len[j]) / this.vl(l);
+      } else if (this.dyn && !l.loaded && d === -1 && j === ln.m - 1 && l.node === ln.m) {
+        const dx = this.kdDx(l);
+        if (this.swE !== null && this.swE !== l.kd) { extra += this.P.t_strelka; this.swEvents += 1; this.swTime += this.P.t_strelka; }
+        this.swE = l.kd;
+        extra += (Math.max(ln.len[j] + dx, 0) - ln.len[j]) / this.vl(l);
+      }
+      const tArr = t + pend + extra + ln.len[j] / this.vl(l) + (endDest ? this.lb(l) : 0);
       if (l.holding !== null && l.holding !== B) this.at(t + pend + this.Lp / this.vl(l), this.releaseBlock, [l.holding, l]);
       l.holding = B;
       this.setState(l, l.loaded ? 'ход гружёный' : 'ход порожний');
@@ -577,7 +631,7 @@
     /* ---------- КДРВ ---------- */
     wantKdrv(l) {
       this.setState(l, 'ожидание КДРВ');
-      const k = this.sys[l.sys].kd;
+      const k = l.kd;
       this.kdrvQ[k].push(l);
       this.grantKdrv(k);
       this.logq();
@@ -594,7 +648,7 @@
     }
     endUnload(l) {
       const t = this.t;
-      const sy = this.sys[l.sys], k = sy.kd;
+      const k = l.kd;
       this.kdrvBusy[k] += this.overlap(this.kdrvStart[k], t);
       this.kdrv[k] = null;
       this.unloadedTotal += l.cargo;
@@ -606,6 +660,9 @@
       l.marks.push(t);
       this.unloadEvents.push([t, this.unloadedTotal]);
       this.grantKdrv(k);
+      this.kdrvTrains[k] += 1;
+      if (this.dyn) { this.kdAssigned[k] -= 1; this.pickSys(l); }
+      const sy = this.sys[l.sys];
       l.dir = -1;
       l.node = sy.laneE.m;
       l.pending = this.la(l);
@@ -614,7 +671,10 @@
 
     /* ---------- прогон ---------- */
     run() {
-      this.locos.forEach(l => { if (l.idle) this.setState(l, l.role); else this.at(0, this.wantPost, [l]); });
+      this.locos.forEach(l => {
+        if (l.idle) this.setState(l, l.role);
+        else { if (this.dyn) this.pickSys(l); this.at(0, this.wantPost, [l]); }
+      });
       this.windows.forEach(w => this.at(w[1], this.windowEnd, []));
       let drained = true;
       while (this.q.length) {
@@ -756,6 +816,7 @@
         loader: tSum ? eng.loaderBusy / (tSum * Math.trunc(P.n_loader)) : 0,
         kdrv: tSum ? eng.kdrvBusy[0] / tSum : 0,
         kdrv_list: eng.kdrvBusy.map(b => tSum ? b / tSum : 0),
+        kdrv_trains: eng.kdrvTrains.slice(), sw_events: eng.swEvents, sw_time: eng.swTime,
         q_post_max: maxOf(eng.qPost, x => x[1]),
         q_kdrv_max: maxOf(eng.qKdrv, x => x[1]),
         q_loader_max: maxOf(eng.qLoader, x => x[1]),
