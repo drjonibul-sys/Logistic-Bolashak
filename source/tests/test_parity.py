@@ -114,6 +114,9 @@ def make_jobs():
              ("dyn-zone-share", dict(zone, dyn_disp=1, n_loco=9, n_loco_gsc=3, kd1_share=0.2, t_strelka=60.0), "shift"),
              ("dyn-kdrv2-base", dict(trunk, dyn_disp=1, n_loco=9, n_loco_gsc=3, kdrv_gsc=2, L_kd12=300.0), "shift"),
              ("dyn-no-switch", dict(trunk, dyn_disp=1, n_loco=9, n_loco_gsc=3, t_strelka=0.0, L_kd12=0.0), "shift"),
+             ("dyn-ort-27-repair", dict(trunk, dyn_disp=1, n_loco=9, n_loco_gsc=3, n_posts_gsc=2, ort_mask=5), "shift"),
+             ("dyn-ort-all-repair", dict(trunk, dyn_disp=1, n_loco=9, n_loco_gsc=0, n_posts_gsc=1, ort_mask=0), "shift"),
+             ("legacy-ort-26-repair", dict(trunk, dyn_disp=0, n_loco=9, n_loco_gsc=3, n_posts_gsc=2, ort_mask=6), "shift"),
              ("dyn-slc-only", dict(zone, dyn_disp=1, n_loco=7, n_loco_gsc=0, n_posts=2), "shift")]
     rnd = random.Random(20261024)
     meta = PR.meta()

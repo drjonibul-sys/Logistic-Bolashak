@@ -125,6 +125,28 @@ class TestT1Cycle(unittest.TestCase):
         self.assertGreater(n2, 0)
         self.assertEqual(n1 + n2, r["kpi"]["trains"])
 
+    def test_ort_repair(self):
+        """Орт на перекрепке выключается из добычи: меньше постов GSC, названия оставшихся ортов, составы перераспределяются."""
+        import sys; sys.path.insert(0, "/tmp")
+        base = dict(PR.defaults(), n_loco=7, n_loco_gsc=3, n_loco_rez=1, plan_slc=1200.0, plan_gsc=1680.0, n_posts=1,
+                    L_gruz=2076.1, L_por=4190.3, L_obsh=756.2, x_obsh_g=677.5, x_obsh_p=2825.5,
+                    L_gruz_gsc=3242.3, L_por_gsc=4174.7, x_obsh_g_gsc=1727.8, x_obsh_p_gsc=2753.1,
+                    L_atu=415.8, L_atu_e=183.9, L_atu_g=232.2, x_atu_gsc=866.9, L_et_a=422.1, L_et_b=1874.2, L_lt2=497.4)
+        r3 = simulate(dict(base, n_posts_gsc=3, ort_mask=7), "shift")
+        r2 = simulate(dict(base, n_posts_gsc=2, ort_mask=5), "shift")
+        self.assertEqual(r3["route"]["post_names"][1:], ["Орт №26", "Орт №27", "Орт №28"])
+        self.assertEqual(r2["route"]["post_names"][1:], ["Орт №26", "Орт №28"])
+        self.assertFalse(r2["checks"]["deadlock"])
+        self.assertEqual(r2["route"]["n_posts_gsc"], 2)
+        # составы с закрытого орта уходят на АТУ: SLC получает больше составов
+        slc3 = r3["kpi"]["systems"][0]["trains"]
+        slc2 = r2["kpi"]["systems"][0]["trains"]
+        self.assertGreaterEqual(slc2, slc3)
+        # все орты на перекрепке: GSC не работает, все составы грузятся на АТУ
+        r0 = simulate(dict(base, n_posts_gsc=1, n_loco_gsc=0, ort_mask=0), "shift")
+        self.assertEqual(len(r0["kpi"]["systems"]), 1)
+        self.assertGreater(r0["kpi"]["trains"], 0)
+
     def test_cycle_value(self):
         # L = 2400 м: 46,87 мин (46,3 мин без разгона и торможения + 0,57 мин)
         an = K.cycle_analytic(P())

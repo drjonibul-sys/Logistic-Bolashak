@@ -127,6 +127,15 @@ def reference_values():
         for k in ("plan_slc", "plan_gsc"):
             if k in fl:
                 vals[k] = fl[k]
+    # статус откаточных орт №26, 27, 28: «Перекрепка» выключает орт из добычи (число постов GSC и названия постов)
+    if isinstance(fl, dict) and isinstance(fl.get("orts"), list) and len(fl["orts"]) == 3 and ln and ln.get("gsc"):
+        on = [1 if x else 0 for x in fl["orts"]]
+        vals["ort_mask"] = on[0] + 2 * on[1] + 4 * on[2]
+        if sum(on) >= 1:
+            vals["n_posts_gsc"] = sum(on)
+        else:   # все орты на перекрепке: GSC не работает, электровозы идут на АТУ
+            vals["n_posts_gsc"] = 1
+            vals["n_loco_gsc"] = 0
     # общий план смены = план SLC + план GSC (вводятся вручную); если оба равны 0, действует plan_shift
     if vals.get("plan_slc", 0) + vals.get("plan_gsc", 0) > 0:
         vals["plan_shift"] = min(vals["plan_slc"] + vals["plan_gsc"], 20000.0)
@@ -143,7 +152,9 @@ def fleet_view():
     f = KIN.fleet(v)
     roles = ["SLC"] * f["slc"] + ["GSC"] * f["gsc"] + ["rez"] * f["rez"] + ["rem"] * f["rem"] + ["por"] * f["por"]
     slc, gsc, _ = KIN.plans(v)
-    return {"roles": roles, "plan_slc": slc, "plan_gsc": gsc, "custom": os.path.isfile(FLEET_FILE)}
+    fl = _read_json(FLEET_FILE, None)
+    orts = [1 if x else 0 for x in fl["orts"]] if isinstance(fl, dict) and isinstance(fl.get("orts"), list) and len(fl["orts"]) == 3 else [1, 1, 1]
+    return {"roles": roles, "plan_slc": slc, "plan_gsc": gsc, "orts": orts, "custom": os.path.isfile(FLEET_FILE)}
 
 
 def fleet_clean(data):
@@ -151,6 +162,10 @@ def fleet_clean(data):
     if not isinstance(roles, list) or not 1 <= len(roles) <= 30 or any(r not in FLEET_ROLES for r in roles):
         return None, "Роли электровозов: от 1 до 30 значений SLC, GSC, rez, rem, por"
     out = {"roles": sorted(roles, key=FLEET_ROLES.index)}
+    orts = data.get("orts", [1, 1, 1])
+    if not isinstance(orts, list) or len(orts) != 3 or any(x not in (0, 1, True, False) for x in orts):
+        return None, "Орты №26, 27, 28: три значения, 1 (в добыче) или 0 (перекрепка)"
+    out["orts"] = [1 if x else 0 for x in orts]
     for k in ("plan_slc", "plan_gsc"):
         try:
             x = float(data.get(k, 0))

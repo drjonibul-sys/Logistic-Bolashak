@@ -42,13 +42,14 @@
     const qb = P.s_V_c * P.s_k_n * gamma;                                  // масса руды в ковше, т
     const rows = ORTS.map(o => {
       const g = geom(o);
-      const n = isNum(ov.n[o.id]) ? Math.max(0, Math.round(ov.n[o.id])) : P.s_n_scr;
+      const off = !(((P.ort_mask === undefined ? 7 : P.ort_mask) >> (+o.id.slice(1) - 26)) & 1);   // орт на перекрепке: не в добыче
+      const n = off ? 0 : isNum(ov.n[o.id]) ? Math.max(0, Math.round(ov.n[o.id])) : P.s_n_scr;
       const Ld = isNum(ov.L[o.id]) ? Math.max(1, +ov.L[o.id]) : P.s_L_drag;
       const tc = Ld / P.s_v_g + Ld / P.s_v_p + P.s_t_sw;                   // цикл скрепера, с
       const r1 = 3600 * qb * P.s_k_use / tc;                               // т/ч одной установки
       const rate = n * r1;
       const cap = rate * T / 3600;                                         // т за смену
-      return { o, g, n, Ld, tc, r1, rate, cap, auto_n: P.s_n_scr, auto_L: P.s_L_drag };
+      return { o, g, n, Ld, tc, r1, rate, cap, off, auto_n: P.s_n_scr, auto_L: P.s_L_drag };
     });
     const capSum = rows.reduce((s, r) => s + r.cap, 0);
     const u = capSum > 0 ? Math.min(1, Qnd / capSum) : 0;                  // доля загрузки установок при равномерном распределении

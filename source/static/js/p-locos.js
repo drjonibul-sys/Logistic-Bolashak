@@ -52,7 +52,7 @@ function renderResult(R) {
 /* ---------- роли электровозов и планы систем ---------- */
 const ROLE_LABEL = { SLC: 'SLC: прямая погрузка с АТУ', GSC: 'GSC: погрузка с ортов 26–28', rez: 'Резерв', rem: 'Ремонт', por: 'Уборка породы' };
 const ROLE_ORDER = ['SLC', 'GSC', 'rez', 'rem', 'por'];
-const FL = { roles: [], dirty: false };   // dirty: роли или планы изменены на странице и ещё не сохранены
+const FL = { roles: [], orts: [1, 1, 1], dirty: false };   // dirty: роли или планы изменены на странице и ещё не сохранены
 
 function fleetSummary() {
   const c = r => FL.roles.filter(x => x === r).length;
@@ -75,13 +75,31 @@ function renderRoles() {
   });
   fleetSummary();
 }
+const ORT_NAMES = ['Орт №26', 'Орт №27', 'Орт №28'];
+function renderOrts() {
+  const box = $('#ortGrid');
+  box.textContent = '';
+  FL.orts.forEach((x, i) => {
+    const lb = document.createElement('label');
+    lb.appendChild(document.createTextNode(ORT_NAMES[i]));
+    const sel = document.createElement('select');
+    sel.setAttribute('data-ort', String(26 + i));
+    [['1', 'В добыче'], ['0', 'Перекрепка']].forEach(o => { const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+    sel.value = x ? '1' : '0';
+    sel.addEventListener('change', () => { FL.orts[i] = sel.value === '1' ? 1 : 0; FL.dirty = true; });
+    lb.appendChild(sel);
+    box.appendChild(lb);
+  });
+}
 function fleetShow(v) {
   FL.roles = v.roles.slice(); FL.dirty = false;
+  FL.orts = Array.isArray(v.orts) && v.orts.length === 3 ? v.orts.slice() : [1, 1, 1];
+  renderOrts();
   $('#planSlc').value = v.plan_slc; $('#planGsc').value = v.plan_gsc;
   renderRoles();
 }
 async function fleetSave() {
-  const v = await api('PUT', '/api/fleet', { roles: FL.roles, plan_slc: parseFloat($('#planSlc').value) || 0, plan_gsc: parseFloat($('#planGsc').value) || 0 });
+  const v = await api('PUT', '/api/fleet', { roles: FL.roles, orts: FL.orts, plan_slc: parseFloat($('#planSlc').value) || 0, plan_gsc: parseFloat($('#planGsc').value) || 0 });
   fleetShow(v);
   return v;
 }

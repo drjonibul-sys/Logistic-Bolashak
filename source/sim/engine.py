@@ -286,7 +286,7 @@ class Engine:
         self.post_start = [0.0] * total_posts
         self.post_busy = [0.0] * total_posts
         self.post_names = (["С-20 (АТУ)"] if n_posts == 1 else [("С-14", "С-15")[i] if i < 2 else f"Пост {i + 1}" for i in range(n_posts)]) \
-            + [f"Орт №{26 + i}" if n_posts_g == 3 else f"Пост GSC {i + 1}" for i in range(n_posts_g)]
+            + self._gsc_names(P, n_posts_g)
         self.sys_unloaded = [0.0, 0.0]
         self.sys[0].kd = 0
         if dual:
@@ -323,6 +323,15 @@ class Engine:
             l.role = r
             l.sys = 1 if r == "GSC" else 0
             l.idle = r not in ("SLC", "GSC")
+
+    @staticmethod
+    def _gsc_names(P, n):
+        """Названия постов GSC: орты, находящиеся в добыче (ort_mask), иначе по номеру поста."""
+        mask = int(P.get("ort_mask", 7))
+        on = [26 + i for i in range(3) if mask >> i & 1]
+        if n == len(on):
+            return [f"Орт №{x}" for x in on]
+        return [f"Пост GSC {i + 1}" for i in range(n)]
 
     # ---------- динамическое распределение ----------
     def pick_sys(self, l):

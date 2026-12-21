@@ -127,6 +127,12 @@
       Object.assign(vals, { n_loco: fl.roles.length, n_loco_gsc: cnt('GSC'), n_loco_rez: cnt('rez'), n_loco_rem: cnt('rem'), n_loco_por: cnt('por') });
       ['plan_slc', 'plan_gsc'].forEach(k => { if (k in fl) vals[k] = fl[k]; });
     }
+    // статус откаточных орт №26, 27, 28: «Перекрепка» выключает орт из добычи (число постов GSC и названия постов)
+    if (fl && Array.isArray(fl.orts) && fl.orts.length === 3 && ln && ln.gsc) {
+      const on = fl.orts.map(x => (x ? 1 : 0)), n = on[0] + on[1] + on[2];
+      vals.ort_mask = on[0] + 2 * on[1] + 4 * on[2];
+      if (n >= 1) vals.n_posts_gsc = n; else { vals.n_posts_gsc = 1; vals.n_loco_gsc = 0; }   // все орты на перекрепке: GSC не работает
+    }
     // общий план смены = план SLC + план GSC (вводятся вручную); если оба равны 0, действует plan_shift
     if (vals.plan_slc + vals.plan_gsc > 0) vals.plan_shift = Math.min(vals.plan_slc + vals.plan_gsc, 20000);
     const v = LG.validate(vals);
@@ -138,7 +144,9 @@
     const v = referenceValues(), f = LG.K.fleet(v), pl = LG.K.plans(v);
     const roles = [];
     [['SLC', f.slc], ['GSC', f.gsc], ['rez', f.rez], ['rem', f.rem], ['por', f.por]].forEach(r => { for (let i = 0; i < r[1]; i++) roles.push(r[0]); });
-    return { roles, plan_slc: pl[0], plan_gsc: pl[1], custom: !!store.get('fleet') };
+    const fl = store.get('fleet');
+    const orts = fl && Array.isArray(fl.orts) && fl.orts.length === 3 ? fl.orts.map(x => (x ? 1 : 0)) : [1, 1, 1];
+    return { roles, plan_slc: pl[0], plan_gsc: pl[1], orts, custom: !!fl };
   }
   function fleetClean(data) {
     const roles = data.roles;
@@ -146,6 +154,11 @@
       throw fail(422, 'Роли электровозов: от 1 до 30 значений SLC, GSC, rez, rem, por');
     }
     const out = { roles: roles.slice().sort((a, b) => FLEET_ROLES.indexOf(a) - FLEET_ROLES.indexOf(b)) };
+    const orts = data.orts === undefined ? [1, 1, 1] : data.orts;
+    if (!Array.isArray(orts) || orts.length !== 3 || orts.some(x => x !== 0 && x !== 1 && x !== true && x !== false)) {
+      throw fail(422, 'Орты №26, 27, 28: три значения, 1 (в добыче) или 0 (перекрепка)');
+    }
+    out.orts = orts.map(x => (x ? 1 : 0));
     ['plan_slc', 'plan_gsc'].forEach(k => {
       const x = data[k] === undefined ? 0 : Number(data[k]);
       if (!Number.isFinite(x)) throw fail(422, 'План: не число');

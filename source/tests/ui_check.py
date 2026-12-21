@@ -359,6 +359,18 @@ try:
         pg.wait_for_function("() => document.querySelector('#fleetMsg').textContent.startsWith('Применено')", timeout=5000)
         roles2 = pg.evaluate("() => [...document.querySelectorAll('#roleGrid select')].map(s => s.value).join()")
         check('роли: выбор сохранён, электровозы упорядочены по ролям', roles2 == 'SLC,SLC,SLC,GSC,GSC,GSC,GSC', roles2)
+        # орт №27 на перекрепке: два поста GSC, названия оставшихся ортов
+        check('орты: три орта в добыче', pg.evaluate("() => [...document.querySelectorAll('#ortGrid select')].map(s => s.value).join()") == '1,1,1')
+        pg.select_option('#ortGrid select[data-ort="27"]', '0')
+        pg.click('#btnFleetSave')
+        pg.wait_for_function("() => document.querySelector('#fleetMsg').textContent.startsWith('Применено')", timeout=5000)
+        check('орты: перекрепка сохранена', pg.evaluate("() => [...document.querySelectorAll('#ortGrid select')].map(s => s.value).join()") == '1,0,1')
+        pg.click('#btnRun')
+        pg.wait_for_function("() => document.querySelector('#runMsg').textContent.indexOf('Расчёт…') < 0", timeout=60000)
+        pg.wait_for_selector('#findings li', timeout=60000)
+        ref_orts = pg.evaluate("async () => { const r = await (await fetch('api/reference')).json().catch(() => null); return r ? r.values.n_posts_gsc + ':' + r.values.ort_mask : null; }") if MODE == 'server' else None
+        if ref_orts:
+            check('орты: в справочнике два поста GSC и маска 5', ref_orts == '2:5', ref_orts)
         pg.click('#btnFleetReset')
         pg.wait_for_function("() => document.querySelector('#fleetMsg').textContent.startsWith('Возвращены')", timeout=5000)
         roles3 = pg.evaluate("() => [...document.querySelectorAll('#roleGrid select')].map(s => s.value).join()")
@@ -592,7 +604,7 @@ try:
             import json
             pg.click('#btnMoveShow')
             vals = json.loads(pg.input_value('#moveText'))
-            check('перенос: показаны все 235 параметр', vals.get('n_loco') == 7 and len(vals) == 235, len(vals))
+            check('перенос: показаны все 236 параметр', vals.get('n_loco') == 7 and len(vals) == 236, len(vals))
             pg.fill('#moveText', '{oops')
             pg.click('#btnMoveLoad')
             pg.wait_for_function("() => document.querySelector('#moveMsg').textContent.length > 0 && document.querySelector('#moveMsg').classList.contains('err')")

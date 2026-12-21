@@ -345,7 +345,7 @@
       this.postStart = new Array(totalPosts).fill(0);
       this.postBusy = new Array(totalPosts).fill(0);
       this.postNames = (nPosts === 1 ? ['С-20 (АТУ)'] : Array.from({ length: nPosts }, (_, i) => i < 2 ? ['С-14', 'С-15'][i] : 'Пост ' + (i + 1)))
-        .concat(Array.from({ length: nPostsG }, (_, i) => nPostsG === 3 ? 'Орт №' + (26 + i) : 'Пост GSC ' + (i + 1)));
+        .concat(Engine.gscNames(P, nPostsG));
       this.sysUnloaded = [0, 0];
       this.sys[0].kd = 0;
       if (dual) this.sys[1].kd = Math.trunc(P.kdrv_gsc) === 1 ? 1 : 0;
@@ -366,6 +366,13 @@
       this.locos.forEach((l, i) => {
         l.role = roles[i]; l.sys = l.role === 'GSC' ? 1 : 0; l.idle = l.role !== 'SLC' && l.role !== 'GSC';
       });
+    }
+
+    /* названия постов GSC: орты в добыче (ort_mask), иначе по номеру поста */
+    static gscNames(P, n) {
+      const mask = Math.trunc(P.ort_mask === undefined ? 7 : P.ort_mask), on = [];
+      for (let i = 0; i < 3; i++) if ((mask >> i) & 1) on.push(26 + i);
+      return n === on.length ? on.map(x => 'Орт №' + x) : Array.from({ length: n }, (_, i) => 'Пост GSC ' + (i + 1));
     }
 
     /* ---------- динамическое распределение ---------- */

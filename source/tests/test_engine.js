@@ -11,8 +11,8 @@ const LEG = { k_v_g: 0, k_v_p: 0, t_wag_atu: 0, n_wagons: 9, dyn_disp: 0 };    /
 const D = Object.assign({}, D0, LEG);
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} != ${b}`);
 
-test('справочник: 235 параметр, значения проходят проверку', () => {
-  assert.equal(Object.keys(D).length, 235);
+test('справочник: 236 параметр, значения проходят проверку', () => {
+  assert.equal(Object.keys(D).length, 236);
   const v = LG.validate(D);
   assert.deepEqual(v.errors, []);
   assert.deepEqual(v.clean, D);
@@ -785,4 +785,17 @@ test('динамическое распределение 19.12.2026: оба К�
   const leg = LG.simulate(Object.assign({}, D0, { dyn_disp: 0, n_loco: 7 }), 'shift');
   assert.equal(leg.resources.kdrv_trains[1], 0);
   assert.equal(leg.resources.sw_events, 0);
+});
+
+test('откаточные орты: перекрепка выключает орт из добычи, названия постов и перераспределение составов', () => {
+  const base = Object.assign({}, D, { n_loco: 7, n_loco_gsc: 3, n_loco_rez: 1, plan_slc: 1200, plan_gsc: 1680, n_posts: 1,
+    L_gruz: 2076.1, L_por: 4190.3, L_obsh: 756.2, x_obsh_g: 677.5, x_obsh_p: 2825.5,
+    L_gruz_gsc: 3242.3, L_por_gsc: 4174.7, x_obsh_g_gsc: 1727.8, x_obsh_p_gsc: 2753.1,
+    L_atu: 415.8, L_atu_e: 183.9, L_atu_g: 232.2, x_atu_gsc: 866.9, L_et_a: 422.1, L_et_b: 1874.2, L_lt2: 497.4 });
+  const r3 = LG.simulate(Object.assign({}, base, { n_posts_gsc: 3, ort_mask: 7 }), 'shift');
+  const r2 = LG.simulate(Object.assign({}, base, { n_posts_gsc: 2, ort_mask: 5 }), 'shift');
+  assert.deepEqual(r3.route.post_names.slice(1), ['Орт №26', 'Орт №27', 'Орт №28']);
+  assert.deepEqual(r2.route.post_names.slice(1), ['Орт №26', 'Орт №28']);
+  assert.ok(!r2.checks.deadlock);
+  assert.ok(r2.kpi.systems[0].trains >= r3.kpi.systems[0].trains);
 });

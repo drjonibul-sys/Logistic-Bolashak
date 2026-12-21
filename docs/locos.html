@@ -39,6 +39,9 @@
     <label>План GSC в смену, т <input id="planGsc" type="number" min="0" max="20000" step="10" inputmode="decimal"></label>
     <label>План шахты, т <input id="planAll" type="text" readonly></label>
   </div>
+  <h4>Откаточные орты: статус</h4>
+  <p class="hint">Орт на перекрепке исключается из добычи: проезд закрыт, составы перераспределяются между оставшимися точками погрузки (орты в добыче и АТУ). Если на перекрепке все три орта, система GSC не работает.</p>
+  <div id="ortGrid" class="roles" role="group" aria-label="Статус откаточных орт"></div>
   <div id="roleGrid" class="roles" role="group" aria-label="Роли электровозов"></div>
   <div class="row mb">
     <button id="btnLocoAdd" class="btn" type="button">+ электровоз</button>

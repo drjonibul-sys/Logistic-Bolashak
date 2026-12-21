@@ -29,7 +29,7 @@ function render() {
   /* 1. трассы по чертежу */
   h += '<section class="card"><h3>1. Орты по чертежу плана гор. −480</h3><div class="scroll"><table><thead><tr><th class="l">Выработка</th><th>Запад (X; Y)</th><th>Восток (X; Y)</th><th>Длина, м</th><th>Зона скреперных блоков, м</th><th>Центр зоны (X; Y)</th><th>Хорда до КДРВ №2, м</th><th>Откатка L, м</th></tr></thead><tbody>';
   R.rows.forEach(r => {
-    h += `<tr><td class="l">${esc(r.o.name)}</td><td>${xy(r.g.west)}</td><td>${xy(r.g.east)}</td><td>${fmt(r.g.L, 0)}</td><td>${fmt(r.g.zone, 0)}</td><td>${xy(r.g.center)}</td><td>${fmt(r.g.chord, 0)}</td><td>${fmt(r.L_haul, 0)}</td></tr>`;
+    h += `<tr><td class="l">${esc(r.o.name)}${r.off ? " (перекрепка)" : ""}</td><td>${xy(r.g.west)}</td><td>${xy(r.g.east)}</td><td>${fmt(r.g.L, 0)}</td><td>${fmt(r.g.zone, 0)}</td><td>${xy(r.g.center)}</td><td>${fmt(r.g.chord, 0)}</td><td>${fmt(r.L_haul, 0)}</td></tr>`;
   });
   h += '</tbody></table></div><p class="hint">Орты №28, №27 и №26 идут с юго-запада на северо-восток от юго-западного штрека до юго-восточного, на каждом по две метки выноски (X ≈ 9790 и ≈ 10030). Через орты проходит сетка скреперных штреков ШС-5…ШС-13; зона погрузки взята по сетке, длины и привязки ±15 м, нужна маркшейдерская проверка (I1). Откатка L = k<sub>изв</sub> · хорда от центра зоны до КДРВ №2 (k<sub>изв</sub> = ' + fmt(P.d_k_dev, 2) + ').</p></section>';
 
@@ -39,7 +39,7 @@ function render() {
   R.rows.forEach(r => {
     const id = r.o.id, ovn = OV.n[id], ovl = OV.L[id], ovt = OV.t[id];
     const inp = (f, val, ph, mn, mx, st) => `<input type="number" data-f="${f}" data-o="${id}" min="${mn}" max="${mx}" step="${st}" value="${val != null ? val : ''}" placeholder="${ph}"${val != null ? ' class="chg"' : ''} aria-label="${esc(r.o.name)}, ${f}">`;
-    h += `<tr><td class="l">${esc(r.o.name)}</td><td>${inp('n', ovn, r.auto_n, 0, 8, 1)}</td><td>${inp('L', ovl, fmt(r.auto_L, 0), 1, 300, 5)}</td><td>${fmt(r.tc, 0)}</td><td>${fmt(r.r1, 1)}</td><td>${fmt(r.cap, 0)}</td>` +
+    h += `<tr><td class="l">${esc(r.o.name)}${r.off ? " (перекрепка)" : ""}</td><td>${inp('n', ovn, r.auto_n, 0, 8, 1)}</td><td>${inp('L', ovl, fmt(r.auto_L, 0), 1, 300, 5)}</td><td>${fmt(r.tc, 0)}</td><td>${fmt(r.r1, 1)}</td><td>${fmt(r.cap, 0)}</td>` +
       `<td>${manual ? inp('t', ovt, fmt(r.auto_t, 0), 0, 5000, 10) : fmt(r.plan, 0)}</td><td><span class="flag ${cls(r.load)}">${r.load == null ? '—' : pct(r.load)}</span></td><td>${r.n_req}</td></tr>`;
   });
   h += `<tr class="hl"><td class="l">Итого</td><td colspan="4"></td><td>${fmt(R.capSum, 0)}</td><td>${fmt(R.Qsc, 0)}</td><td>${R.capSum > 0 ? pct(R.Qsc / R.capSum) : '—'}</td><td>${R.rows.reduce((s, r) => s + r.n_req, 0)}</td></tr></tbody></table></div>` +
@@ -67,7 +67,7 @@ function render() {
   /* 4. электровоз по ортам */
   if (R.sch) {
     h += '<section class="card"><h3>4. Электровозная откатка с ортов</h3><div class="scroll"><table><thead><tr><th class="l">Орт</th><th>Составов за смену</th><th>Ход в одну сторону, мин</th><th>Погрузка состава, мин</th><th>Цикл электровоза, мин</th><th>Электровозо-часов за смену</th></tr></thead><tbody>';
-    R.rows.forEach(r => { h += `<tr><td class="l">${esc(r.o.name)}</td><td>${fmt(r.trains, 1)}</td><td>${fmt(r.t_run / 60, 1)}</td><td>${fmt(r.t_load / 60, 1)}</td><td>${fmt(r.t_cyc / 60, 1)}</td><td>${fmt(r.loco_h, 2)}</td></tr>`; });
+    R.rows.forEach(r => { h += `<tr><td class="l">${esc(r.o.name)}${r.off ? " (перекрепка)" : ""}</td><td>${fmt(r.trains, 1)}</td><td>${fmt(r.t_run / 60, 1)}</td><td>${fmt(r.t_load / 60, 1)}</td><td>${fmt(r.t_cyc / 60, 1)}</td><td>${fmt(r.loco_h, 2)}</td></tr>`; });
     h += `</tbody></table></div><p class="hint">${sb(F.cyc)}. Погрузка состава идёт из бункера под люком орта, поэтому время погрузки задано нормой (${fmt(P.s_t_wag, 1)} мин на вагон), а выпуск руды ограничивает производительность скреперов. Объём бункера и запас руды не моделируются (I4).</p></section>`;
   }
   /* 5. формулы */
