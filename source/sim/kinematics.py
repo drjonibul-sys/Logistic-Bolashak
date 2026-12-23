@@ -208,7 +208,9 @@ def zone_atu(p: dict):
 
 def slc_posts(p: dict) -> int:
     """Число постов SLC: при однопутном участке у С-20 грузится один состав (запрет погрузки и движения других составов)."""
-    return 1 if zone_atu(p) is not None else int(p["n_posts"])
+    if zone_atu(p) is not None or (p.get("L_atu_e", 0.0) > 0 and p.get("L_atu_g", 0.0) > 0):
+        return 1      # участок у С-20 задан: прямая погрузка с АТУ идёт на один состав, даже если зона движения выключена
+    return int(p["n_posts"])
 
 
 def trunk_atu(p: dict):

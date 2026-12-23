@@ -569,6 +569,8 @@ try:
         pg.fill('input[data-key=n_loader]', '1')
         for k_, v_ in (('n_wagons', '9'), ('k_v_g', '0'), ('k_v_p', '0'), ('t_wag_atu', '0'), ('dyn_disp', '0')):
             pg.fill('input[data-key=%s]' % k_, v_)   # прежняя база до калибровки 18.12.2026
+        pg.fill('input[data-key=L_atu_e]', '0')   # участок у С-20 не задан: два поста, как до 0.24.1
+        pg.fill('input[data-key=L_atu_g]', '0')
         pg.fill('input[data-key=L_obsh]', '0')   # блокировка возможна при общем пути (прежняя модель)
         pg.fill('input[data-key=n_loco_gsc]', '0')   # одна система SLC
         pg.fill('input[data-key=n_loco_rez]', '0')

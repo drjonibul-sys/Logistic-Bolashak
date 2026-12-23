@@ -107,7 +107,7 @@
       return [ze, zg, lz, xz];
     },
     /* число постов SLC: при однопутном участке у С-20 грузится один состав */
-    slcPosts: p => K.zoneAtu(p) !== null ? 1 : Math.trunc(p.n_posts),
+    slcPosts: p => (K.zoneAtu(p) !== null || ((p.L_atu_e || 0) > 0 && (p.L_atu_g || 0) > 0)) ? 1 : Math.trunc(p.n_posts),
     /* общие одноколейные перегоны SLC и GSC: [порожние за грузовым квершлагом, порожние до него, гружёные после него] или null */
     trunkAtu(p) {
       const ea = p.L_et_a || 0, eb = p.L_et_b || 0, lt = p.L_lt2 || 0;

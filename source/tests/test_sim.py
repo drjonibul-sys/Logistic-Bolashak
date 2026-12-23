@@ -470,6 +470,22 @@ class TestDualSystems(unittest.TestCase):
         self.assertFalse(r["checks"]["deadlock"])
         self.assertEqual(simulate(dict(p, n_posts=1), "shift")["kpi"]["tonnes"], r["kpi"]["tonnes"])
 
+    def test_single_loading_train_when_zone_off(self):
+        """Зона движения выключена (нет длины проезда GSC), но участок у С-20 задан: пост один, составы SLC грузятся строго по очереди."""
+        z = {k: v for k, v in self.ZONE.items() if k not in ("L_atu", "x_atu_gsc")}
+        for mode in ("shift", "day"):
+            p = dict(self.DUAL, n_posts=2, n_loco=8, n_loco_gsc=3, L_atu=0.0, x_atu_gsc=0.0, **z)
+            r = simulate(p, mode)
+            self.assertEqual(r["route"]["n_posts"], 1)
+            names = r["state_names"]
+            busy = {"постановка под погрузку", "подача вагона", "погрузка", "ожидание ПДМ"}
+            iv = sorted((s[0], s[1], i) for i, tr in enumerate(r["tracks"]) for s in tr if names[s[2]] in busy and s[6] == 0)
+            end, who = -1.0, -1
+            for a, b, i in iv:
+                self.assertTrue(a >= end - 1e-6 or i == who, (mode, a, end, i, who))
+                if b > end:
+                    end, who = b, i
+
     def test_legacy_unchanged(self):
         d = PR.defaults()
         r = simulate(d, "shift")
